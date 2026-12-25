@@ -1,7 +1,8 @@
 // Public RPC fallback (lib/rpc.ts): order, 4 s timeout, no retries, wallet fallback only on chain 97, hard deadline.
 // fetch is stubbed per RPC host; the chain behind it is the same MockChain the offline Playwright suite uses.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EIP1193Provider } from "viem";
+import { encodeErrorResult, type EIP1193Provider } from "viem";
+import { exitFairAbi } from "@/lib/exitfair-abi";
 import { ADD_CHAIN_PARAMS, PUBLIC_RPC_URLS } from "@/lib/config";
 import { readRound, pendingWatchDeps } from "@/lib/chain";
 import { classifyError } from "@/lib/errors";
@@ -10,7 +11,11 @@ import {
   makePublicClients,
   PUBLIC_PHASE_MS,
   READ_BUDGET_MS,
+  ROUND_LOAD_LIMIT_MS,
   RPC_TIMEOUT_MS,
+  isDefinitive,
+  isRevert,
+  readChain,
   RpcUnavailableError,
   WALLET_CHAIN_CHECK_MS,
   type ReadDeps,
@@ -18,7 +23,9 @@ import {
 import { MockChain } from "../e2e/mocks";
 
 const [A, B, C] = PUBLIC_RPC_URLS;
-type Mode = "ok" | "hang" | 429 | 500 | "rpc-error";
+type Mode = "ok" | "hang" | 429 | 500 | "rpc-error" | "revert";
+/** Revert data of the contract's NoOpenRound() custom error. */
+const REVERT_DATA = encodeErrorResult({ abi: exitFairAbi, errorName: "NoOpenRound" });
 
 /** fetch stand-in: each URL behaves per `modes`; "hang" never answers but honours the abort signal like a browser. */
 function fakeFetch(chain: MockChain, modes: Record<string, Mode>) {
@@ -36,7 +43,11 @@ function fakeFetch(chain: MockChain, modes: Record<string, Mode>) {
     if (typeof mode === "number") return new Response("busy", { status: mode });
     const body = JSON.parse(String(init?.body));
     const one = (b: { id: number; method: string; params?: unknown[] }) =>
-      mode === "rpc-error" ? { jsonrpc: "2.0", id: b.id, error: { code: -32603, message: "Internal error" } } : chain.answer(b);
+      mode === "rpc-error"
+        ? { jsonrpc: "2.0", id: b.id, error: { code: -32603, message: "Internal error" } }
+        : mode === "revert" && b.method === "eth_call"
+          ? { jsonrpc: "2.0", id: b.id, error: { code: 3, message: "execution reverted", data: REVERT_DATA } }
+          : chain.answer(b);
     return new Response(JSON.stringify(Array.isArray(body) ? body.map(one) : one(body)), { headers: { "content-type": "application/json" } });
   }) as typeof fetch;
   return { fn, hits };
@@ -79,10 +90,12 @@ describe("public RPC list", () => {
     expect(ADD_CHAIN_PARAMS.rpcUrls).toEqual([...PUBLIC_RPC_URLS]);
   });
 
-  it("the deadline is real: public phase + wallet chain check fit in the budget, and the budget is under 15 s", () => {
-    expect(RPC_TIMEOUT_MS).toBeLessThanOrEqual(4_000);
-    expect(PUBLIC_PHASE_MS + WALLET_CHAIN_CHECK_MS).toBeLessThanOrEqual(READ_BUDGET_MS);
-    expect(READ_BUDGET_MS).toBeLessThan(15_000);
+  it("the budget is real: 3 s per RPC, public phase 3 x 3 s, wallet still has time, whole load under 15 s", () => {
+    expect(RPC_TIMEOUT_MS).toBe(3_000);
+    expect(PUBLIC_PHASE_MS).toBe(3 * RPC_TIMEOUT_MS);
+    expect(READ_BUDGET_MS - PUBLIC_PHASE_MS - WALLET_CHAIN_CHECK_MS).toBeGreaterThanOrEqual(3_000); // wallet read time
+    expect(READ_BUDGET_MS).toBeLessThan(ROUND_LOAD_LIMIT_MS);
+    expect(ROUND_LOAD_LIMIT_MS).toBe(15_000);
   });
 
   it("first RPC answers: round loads from it, the others are never called", async () => {
@@ -93,7 +106,7 @@ describe("public RPC list", () => {
     expect(hits[C]).toBeUndefined();
   });
 
-  it("first RPC hangs: round loads from the second after one 4 s timeout, then the hung RPC is tried last", async () => {
+  it("first RPC hangs: round loads from the second after one 3 s timeout, then the hung RPC is tried last", async () => {
     const { d, hits, pcs } = deps({ [A]: "hang" });
     const t0 = Date.now();
     expect((await readRound(d)).id).toBe(3n);
@@ -105,12 +118,35 @@ describe("public RPC list", () => {
     expect(pcs.order()).toEqual([B, C, A]);
   }, 15_000);
 
-  it("recently failed RPCs go last, the healthy ones keep config order", async () => {
+  it("first RPC hangs: the SECOND round load goes straight to the working RPC, the hanging one is not called at all", async () => {
+    const { d, hits } = deps({ [A]: "hang" });
+    await readRound(d); // first load: A times out once, B answers
+    expect(hits[A]).toBe(1);
+    for (const k of Object.keys(hits)) delete hits[k];
+    const t0 = Date.now();
+    expect((await readRound(d)).id).toBe(3n);
+    expect(Date.now() - t0).toBeLessThan(1_000); // no timeout waited
+    expect(hits[A]).toBeUndefined();
+    expect(hits[B]).toBeGreaterThan(0);
+  }, 15_000);
+
+  it("sticky: the RPC that answered last is tried first; failed ones go to the back (also after their 60 s demotion)", async () => {
     const { d, pcs } = deps({ [A]: 500, [B]: 500 });
     expect((await readRound(d)).id).toBe(3n); // A and B fail, C answers
     expect(pcs.order()).toEqual([C, A, B]);
-    const t = Date.now();
-    expect(pcs.order(t + 61_000)).toEqual([A, B, C]); // demotion expires after 60 s
+    expect(pcs.order(Date.now() + 61_000)).toEqual([C, A, B]); // demotion over, C still preferred (it last worked)
+  });
+
+  it("sticky RPC that later fails loses its place and goes to the back", async () => {
+    const modes: Record<string, Mode> = { [A]: 500 };
+    const { d, pcs, hits } = deps(modes);
+    await readRound(d);
+    expect(pcs.order()).toEqual([B, C, A]);
+    modes[B] = 429;
+    for (const k of Object.keys(hits)) delete hits[k];
+    expect((await readRound(d)).id).toBe(3n);
+    expect(hits[A]).toBeUndefined(); // still demoted
+    expect(pcs.order()).toEqual([C, A, B]); // C answered last; A and B recently failed
   });
 
   for (const status of [429, 500] as const) {
@@ -176,7 +212,97 @@ describe("hard deadline (fake clock)", () => {
     return doneAt;
   };
 
-  it("every RPC hangs and the wallet (chain 97) hangs too: error in at most 12.5 s", async () => {
+  it("all 3 RPCs hang, wallet on chain 97: the WHOLE round load succeeds through the wallet in under 15 s", async () => {
+    vi.useFakeTimers();
+    const w = fakeWallet(new MockChain(), "0x61");
+    const { d, hits } = deps({ [A]: "hang", [B]: "hang", [C]: "hang" }, w.provider);
+    const p = readRound(d);
+    p.catch(() => {});
+    const ms = await settleTime(p);
+    expect(ms).not.toBeNull();
+    expect(ms!).toBeLessThan(ROUND_LOAD_LIMIT_MS);
+    expect(ms!).toBeLessThanOrEqual(PUBLIC_PHASE_MS + 200); // public phase, then the wallet answers at once
+    expect((await p).id).toBe(3n);
+    expect(w.calls).toContain("eth_call");
+    expect([hits[A], hits[B], hits[C]]).toEqual([1, 1, 1]); // each hung RPC tried once, no retries
+  });
+
+  it("all 3 RPCs hang, no wallet: error for the whole round load in under 15 s", async () => {
+    vi.useFakeTimers();
+    const { d } = deps({ [A]: "hang", [B]: "hang", [C]: "hang" });
+    const p = readRound(d);
+    p.catch(() => {});
+    const ms = await settleTime(p);
+    expect(ms!).toBeLessThanOrEqual(PUBLIC_PHASE_MS + 200);
+    expect(ms!).toBeLessThan(ROUND_LOAD_LIMIT_MS);
+    const e = await p.catch((x) => x);
+    expect(e).toBeInstanceOf(RpcUnavailableError);
+    expect(classifyError(e, "read")).toBe("rpc-down");
+  });
+
+  it("a long sequence of slow reads inside one load (each answered just under 3 s) is still cut at the 14 s budget", async () => {
+    vi.useFakeTimers();
+    // Every RPC answers every call after 2.9 s (never a timeout). Six sequential reads in one load would take
+    // 17.4 s; the wallet (chain 97) hangs. The whole load must still settle within READ_BUDGET_MS < 15 s.
+    const chain = new MockChain();
+    const slow = (async (_i: RequestInfo | URL, init?: RequestInit) => {
+      await new Promise((r) => setTimeout(r, 2_900));
+      return new Response(JSON.stringify(chain.answer(JSON.parse(String(init?.body)))), { headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    const pcs = makePublicClients(PUBLIC_RPC_URLS, { fetchFn: slow });
+    const hung = fakeWallet(chain, "0x61", { hang: true });
+    const p = readChain(
+      async (c) => {
+        for (let i = 0; i < 6; i++) await c.getBlockNumber({ cacheTime: 0 });
+        return "done";
+      },
+      { publicClient: () => pcs.client(), walletProvider: () => hung.provider },
+    );
+    p.catch(() => {});
+    const ms = await settleTime(p);
+    expect(ms!).toBeLessThanOrEqual(READ_BUDGET_MS);
+    expect(ms!).toBeLessThan(ROUND_LOAD_LIMIT_MS);
+    expect(await p.catch((e) => e)).toBeInstanceOf(RpcUnavailableError);
+  });
+
+  it("no usable wallet: a public read still running at the 9 s phase end keeps its chance until the budget (loads at ~10 s)", async () => {
+    vi.useFakeTimers();
+    // A and B hang (3 s each), C answers every call after 2 s: currentRoundId at 8 s, then getRound +
+    // participantCount at 10 s - past the public phase. No wallet, so the load waits for C instead of failing.
+    const chain = new MockChain();
+    const f = fakeFetch(chain, { [A]: "hang", [B]: "hang" });
+    const slowC = (async (i: RequestInfo | URL, init?: RequestInit) => {
+      if (String(i).startsWith(C)) await new Promise((r) => setTimeout(r, 2_000));
+      return f.fn(i, init);
+    }) as typeof fetch;
+    const pcs = makePublicClients(PUBLIC_RPC_URLS, { fetchFn: slowC });
+    const p = readRound({ publicClient: () => pcs.client(), walletProvider: () => null });
+    p.catch(() => {});
+    const ms = await settleTime(p);
+    expect((await p).id).toBe(3n);
+    expect(ms!).toBeGreaterThan(PUBLIC_PHASE_MS);
+    expect(ms!).toBeLessThanOrEqual(READ_BUDGET_MS);
+  });
+
+  it("wallet on 97 + a public read still running: the wallet read and the public read race, first success wins", async () => {
+    vi.useFakeTimers();
+    const chain = new MockChain();
+    const f = fakeFetch(chain, { [A]: "hang", [B]: "hang" });
+    const slowC = (async (i: RequestInfo | URL, init?: RequestInit) => {
+      if (String(i).startsWith(C)) await new Promise((r) => setTimeout(r, 1_500));
+      return f.fn(i, init);
+    }) as typeof fetch;
+    const pcs = makePublicClients(PUBLIC_RPC_URLS, { fetchFn: slowC });
+    const w = fakeWallet(chain, "0x61", { hang: true }); // wallet never answers reads
+    const p = readRound({ publicClient: () => pcs.client(), walletProvider: () => w.provider });
+    p.catch(() => {});
+    const ms = await settleTime(p);
+    expect((await p).id).toBe(3n); // the public read won
+    expect(ms!).toBeLessThanOrEqual(READ_BUDGET_MS);
+    expect(w.calls).toContain("eth_call"); // the wallet was raced
+  });
+
+  it("every RPC hangs and the wallet (chain 97) hangs too: error within the 14 s budget", async () => {
     vi.useFakeTimers();
     const w = fakeWallet(new MockChain(), "0x61", { hang: true });
     const { d } = deps({ [A]: "hang", [B]: "hang", [C]: "hang" }, w.provider);
@@ -190,7 +316,7 @@ describe("hard deadline (fake clock)", () => {
     expect(w.calls).toContain("eth_call"); // it did try the wallet within the budget
   });
 
-  it("every RPC hangs, wallet on chain 1: error after the public phase (8.5 s), no wallet read", async () => {
+  it("every RPC hangs, wallet on chain 1: error after the public phase (9 s), no wallet read", async () => {
     vi.useFakeTimers();
     const w = fakeWallet(new MockChain(), "0x1");
     const { d } = deps({ [A]: "hang", [B]: "hang", [C]: "hang" }, w.provider);
@@ -241,5 +367,31 @@ describe("join lock with the RPC layer", () => {
     );
     expect(out).toEqual({ outcome: "aborted" });
     expect(rpcErrors).toBe(3);
+  });
+});
+
+describe("contract reverts are answers, not RPC failures", () => {
+  it("a revert on the first RPC: not retried on another RPC, not sent to the wallet, surfaced as-is", async () => {
+    const w = fakeWallet(new MockChain(), "0x61");
+    const { d, hits, pcs } = deps({ [A]: "revert" }, w.provider);
+    const e = await readRound(d).catch((x) => x);
+    expect(e).not.toBeInstanceOf(RpcUnavailableError);
+    expect(e.name).toBe("ContractFunctionExecutionError");
+    expect(isRevert(e)).toBe(true);
+    expect(isDefinitive(e)).toBe(true);
+    expect(JSON.stringify(e.cause?.data ?? {})).toMatch(/NoOpenRound/); // decoded custom error kept
+    expect(hits[A]).toBe(1);
+    expect(hits[B]).toBeUndefined();
+    expect(hits[C]).toBeUndefined();
+    expect(w.calls).toEqual([]); // the wallet was never asked anything
+    expect(pcs.order()[0]).toBe(A); // a revert does not demote the RPC: it answered
+  });
+
+  it("a bare 'execution reverted' (no data) is a revert too; an HTTP-level failure or 'Internal error' is not", () => {
+    expect(isRevert({ name: "RpcRequestError", code: -32000, message: "execution reverted" })).toBe(true);
+    expect(isRevert({ name: "ExecutionRevertedError" })).toBe(true);
+    expect(isRevert({ name: "ContractFunctionRevertedError", reason: "Internal error" })).toBe(false);
+    expect(isRevert({ name: "HttpRequestError", message: "HTTP request failed. Status: 500" })).toBe(false);
+    expect(isRevert({ name: "InternalRpcError", code: -32603, message: "Internal error" })).toBe(false);
   });
 });

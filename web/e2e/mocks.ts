@@ -7,7 +7,7 @@
 //    see lib/e2e.ts) so no Zama relayer is needed; decrypt can be held per wallet.
 // Every other cross-origin request is recorded in `chain.external` and answered 503 (tests assert none happen).
 import type { Page, Route } from "@playwright/test";
-import { decodeFunctionData, encodeFunctionResult, getAddress, keccak256, parseAbi, toFunctionSelector, toHex, type Hex } from "viem";
+import { decodeFunctionData, encodeErrorResult, encodeFunctionResult, getAddress, keccak256, parseAbi, toFunctionSelector, toHex, type Hex } from "viem";
 import { exitFairAbi } from "../lib/exitfair-abi";
 import { buildTree, leafOf } from "../lib/merkle";
 import { ROUND_LEAVES } from "../lib/round-leaves";
@@ -56,6 +56,10 @@ export class MockChain {
   methods: string[] = [];
   /** Per-host behaviour (origin -> mode); missing = "ok". */
   hostMode: Record<string, HostMode> = {};
+  /** Per-host answer delay in ms (the host still answers). */
+  hostDelay: Record<string, number> = {};
+  /** Every eth_call is answered with a contract revert (JSON-RPC code 3 + NoOpenRound() revert data). */
+  revertCalls = false;
   /** JSON-RPC requests seen per origin (incl. failed / hung ones). */
   hits: Record<string, number> = {};
 
@@ -216,6 +220,8 @@ export class MockChain {
 
   answer(body: { id: number; method: string; params?: unknown[] }) {
     this.methods.push(body.method);
+    if (this.revertCalls && body.method === "eth_call")
+      return { jsonrpc: "2.0", id: body.id, error: { code: 3, message: "execution reverted", data: encodeErrorResult({ abi: exitFairAbi, errorName: "NoOpenRound" }) } };
     const sendish = body.method === "eth_sendTransaction";
     if (this.failing && !sendish) return { jsonrpc: "2.0", id: body.id, error: { code: -32603, message: "Internal error (mock RPC outage)" } };
     try {
@@ -244,6 +250,7 @@ export class MockChain {
         const mode = this.hostMode[host] ?? "ok";
         if (mode === "hang") return; // never answered (the app's own timeout aborts the fetch)
         if (typeof mode === "number") return route.fulfill({ status: mode, headers: cors, body: mode === 429 ? "Too Many Requests" : "Internal Server Error" });
+        if (this.hostDelay[host]) await new Promise((r) => setTimeout(r, this.hostDelay[host]));
         const raw = route.request().postData() ?? "{}";
         if (this.failJoinedHttp && raw.includes(joinedSel.slice(2))) {
           this.joinedReads++;
