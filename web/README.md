@@ -1,83 +1,117 @@
-# ExitFair web: Step 3 Phase 1 (Browser FHE Spike)
+# ExitFair web: Step 3 Part 1 (real Join screen, 3D design)
 
-A minimal Next.js app (App Router, TypeScript, Tailwind v4) that proves one live flow on BSC Testnet (97), entirely in the browser:
+Next.js 16 app (App Router, TypeScript) for ExitFair on BSC Testnet (97). It uses the ash, black and white 3D design. No server key, no API key, no `NEXT_PUBLIC_*` variables.
 
-connect wallet → encrypt the minimum price bucket in the browser (`@zama-fhe/sdk`) → tick "this is final" → `join()` from the browser wallet → decrypt your own `minBucket` and `remainingClaim` in the browser (EIP-712 user decryption).
+## Part 1 status
 
-No server key and no API key. Nothing secret lives in this folder, and no `NEXT_PUBLIC_*` variables are used.
+| Screen | Status |
+|---|---|
+| **Join** (default, `#join`) | **Real.** Connect → list check (Merkle leaf vs on-chain root) → choose minimum (5¢–40¢ or "never exit" = encrypted 0) → encrypt in the browser → "this is final" → `join()` → EIP-712 decryption of your own minimum, remaining claim and last payout. A wallet that already joined (`hasEverJoined`) goes straight to its capsule. |
+| Replay (`#replay`), Live round (`#round`) | Placeholder: "Coming in the next build" (Part 2). |
+| "Request a demo spot" (wallets not on the list) | Shown with the public-data warning. The button is disabled and labelled "next build"; the backend ships in Part 4. |
+| "What ExitFair can't hide" | Shown on every screen. The cUSDC observer count is read live: `ExitFair.cUSDC()` → `observerCount()`. If the read fails, the page says so and never shows a number. |
+
+### Capsule
+
+The capsule moves only on real state. `data-capsule-state` on `[data-testid=capsule]` holds the current state:
+
+| State | When |
+|---|---|
+| `empty` | Nothing chosen yet. |
+| `choosing` | A price is picked locally. The lid is open and the coin shows the pick. |
+| `sealed` | Browser encryption has resolved, so the lid closes. |
+| `joined` | `hasEverJoined` is true, or our join receipt confirmed. The white band pulses once on the receipt; `data-capsule-pulses` counts the pulses. |
+| `open` | EIP-712 user decryption succeeded. |
+
+After an error the state stays where the real data left it.
+
+### 3D scene loading and fallback
+
+- The scene (`lib/scene/scene.ts`, ported from the design's `scene.js`, three@0.180.0 from npm) is imported only in the browser, after mount plus `requestIdleCallback`.
+- The pixel ratio is capped at 2, or 1.5 under 600 px.
+- The render loop stops while the scene is off-screen or the tab is hidden.
+- The scene is fully disposed on unmount.
+- With `prefers-reduced-motion` the scene draws static frames only.
+- Without WebGL, a static SVG capsule is shown (`data-scene="fallback"`) and the page works the same.
+
+### Errors
+
+Errors are mapped in `lib/errors.ts`, which is pure and unit-tested. Each one shows as a black box with white text and one next action. They cover:
+- no wallet (desktop or phone)
+- wrong network (switch to 97)
+- no test BNB
+- not on the list
+- already joined
+- round not open
+- deadline passed
+- Zama relayer slow or down
+- request refused (4001)
+- receipt status 0
+- unconfirmed receipt
+- public RPC down
+- list/root mismatch
+- seal bound to another wallet
+
+### Kept from Phase 1 (77b564e)
+
+- Wallet connect (EIP-1193 `window.ethereum`).
+- `lib/merkle.ts` and `lib/round-leaves.ts`.
+- `@zama-fhe/sdk@3.10.0` browser encryption with the copied worker (`scripts/copy-worker.mjs`, served from `/zama/encrypt.worker.js`).
+- The `join()` sequence: simulate → estimate +30% → wallet → receipt.
+- EIP-712 user decryption with automatic relayer retries.
+- The COOP `same-origin` + COEP `require-corp` headers in `next.config.ts`.
+
+The logic now lives in `lib/chain.ts`, `hooks/useWallet.ts`, `hooks/useRound.ts` and `hooks/useJoinFlow.ts`. The `?claim=&proof=` test override is still supported and still checked against the on-chain root.
+
+The Gabarito font is self-hosted through `next/font/google`. It is downloaded at build time, so the page makes no runtime font or CSS request.
 
 | | |
 |---|---|
-| ExitFair | `0x5B5FcA6321234E7c206Da9Cf83d0FA8A41309Fe7` (ABI copied into `lib/exitfair-abi.ts` from `out/ExitFair.sol/ExitFair.json`) |
+| ExitFair | `0x5B5FcA6321234E7c206Da9Cf83d0FA8A41309Fe7` |
 | cUSDCMock | `0xbD875FBC6048461f703691793049Da082CeF9e78` |
 | RPC | `https://bsc-testnet-rpc.publicnode.com` |
-| Relayer | `https://relayer.testnet.zama.org` (shared testnet relayer from the SDK's `bscTestnet` preset) |
+| Relayer | `https://relayer.testnet.zama.org` |
 
 ## Run
 
-Needs Node ≥ 22 (the SDK's requirement).
+Needs Node ≥ 22.
 
 ```bash
 cd web
 npm ci
-npm run dev        # http://localhost:3000
-# or
-npm run build && npm run start
+npm run dev                      # http://localhost:3000
+npm run build && npm run start   # production
 ```
 
-`predev` and `prebuild` run `scripts/copy-worker.mjs`, which copies the SDK's encrypt worker into `public/zama/` (that folder is gitignored and regenerated on each build).
+## Tests
 
-## Round leaf list (needed before real joins)
-
-`lib/round-leaves.ts` holds the public Round 3 leaf list (address + claim size in $0.0001 units, in tree order). **It's an empty placeholder for now.** The page rebuilds the Merkle tree in the browser, checks its root against the on-chain `merkleRoot` and shows one of:
-- listed
-- not listed on this round's list
-- list not loaded
-- bundled list root ≠ on-chain root
-
-For testing you can override the claim and proof with query params:
-
-```
-/?claim=15000000&proof=0xabc…,0xdef…
+```bash
+npm run typecheck
+npm test                 # Vitest: Merkle (Round 3 root), price/round labels, claim+payout maths, error mapping
+npm run test:e2e         # Playwright (system Chrome at /usr/bin/google-chrome, or CHROME_PATH)
+npm run test:live        # live EIP-712 decryption as victim_fay (no transaction)
 ```
 
-Leave `proof` empty for a single-leaf tree. The override is still checked against the on-chain root.
+### Playwright (`npm run test:e2e`)
 
-## SDK usage
+- By default it builds the app and starts it with `next start` on port 3417. Set `BASE_URL=https://…` to test a deployed preview instead.
+- It covers the Join screen at 360×800 and 1280×800: no wallet, wrong network (fake provider on `0x38`, then switch), not on the list (random address), already joined, and signature refused.
+- It covers the listed flow: choose, a real browser encryption against the live relayer, and the final confirmation. Join is never clicked.
+- It covers both placeholders.
+- Every screen check asserts zero console errors, no horizontal scroll, and interactive elements at least 44 px tall.
+- It also checks headers and cross-origin isolation, the observer count with a simulated read failure, a simulated public RPC outage, WebGL disabled (`--disable-webgl --disable-3d-apis`), and reduced motion (no frames drawn while idle).
+- No browser is downloaded. Set `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` when installing.
 
-- `@zama-fhe/sdk@3.10.0`, browser relayer `web()` from `@zama-fhe/sdk/web`, `createConfig` from `@zama-fhe/sdk/viem` (viem `PublicClient` over the public RPC, and a `WalletClient` over `custom(window.ethereum)`), chain preset `bscTestnet` from `@zama-fhe/sdk/chains` with only `network` overridden.
-- Encrypt: `sdk.encrypt({ values: [{ value, type: "euint8" }], contractAddress, userAddress })`.
-- Decrypt: `sdk.decryption.decryptValues([{ encryptedValue, contractAddress }])`. The wallet signs the EIP-712 permit on first use, and the permit and keypair are cached in IndexedDB.
-- All SDK imports are dynamic `import()`s in `lib/fhe.ts`, called only from client effects and click handlers. The whole screen is mounted via `next/dynamic(..., { ssr: false })` (`components/ClientOnly.tsx`). The SDK never runs on the server, and `serverExternalPackages` keeps it out of server bundles anyway.
+### Live decryption (`npm run test:live`, `e2e/live-decrypt.mjs`)
 
-## Bundling and header choices
+- The script reads `/workspace/exitfair-wallets/victim_fay.json` inside the Node process only. The key never reaches the page, the console or any file.
+- The injected EIP-1193 provider signs only `eth_signTypedData_v4`. It refuses `eth_sendTransaction`, `eth_sendRawTransaction`, `personal_sign` and `eth_sign`.
+- The script checks that:
+  - the page goes straight to fay's already-joined capsule;
+  - the capsule is not `open` before decryption;
+  - after decryption, minBucket is 3 and remainingClaim is 15000000, and the last payout is shown;
+  - the capsule became `open` only once the decrypted values were on screen.
+- It writes `../reports/step3-part1-live-decrypt.{png,json}`.
+- It starts `next start` on port 3418 from the existing build, unless `BASE_URL` is set.
 
-- **WASM:** no Next/webpack WASM config is needed. In the browser, `@fhevm/sdk` compiles TFHE/KMS WASM from base64 embedded in its JS, so there are no `.wasm` asset URLs to resolve. It works with the default Turbopack build in Next 16.
-- **Encrypt worker:** the SDK spawns `new Worker(new URL("./encrypt.worker.js", import.meta.url))` from inside `node_modules`, and bundlers don't reliably rewrite that. `dist/esm/encrypt.worker.js` is a self-contained IIFE with no imports, so we copy it to `public/zama/encrypt.worker.js` and pass `web({ offloadWorker: "/zama/encrypt.worker.js" })`. Encryption and ZK proof generation then run off the main thread from a same-origin URL.
-- **Cross-origin isolation:** every route sends `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` (`next.config.ts`). This enables `SharedArrayBuffer`, so TFHE runs multi-threaded. Without it, the SDK falls back to single-threaded, which is slower but still correct. The relayer and the RPC are reached with CORS `fetch()`, which `require-corp` allows. Only no-cors third-party subresources would be blocked, and the page has none. `require-corp` was chosen over `credentialless` because Safari supports it. The header shows on the page as "crossOriginIsolated: yes".
-  - Caveat: `COOP: same-origin` can break popup-based wallet connectors (e.g. some WalletConnect or Coinbase popups). Injected `window.ethereum` wallets (MetaMask, Rabby, OKX, Binance Web3 Wallet extension) are unaffected. If a popup connector is added later, switch COOP to `same-origin-allow-popups` and accept single-threaded WASM, or test carefully.
-
-## Automation hooks (`data-testid`)
-
-`connect-button, wallet-address, chain-status, eligibility, bucket-select, encrypt-button, encrypt-status, final-checkbox, join-button, join-tx-link, join-status, decrypt-button, decrypted-min-bucket, decrypted-remaining-claim, round-id, round-state, error-message`, plus these extras:
-- `sdk-status` (`data-status=loading|ready|error`)
-- `switch-chain-button`
-- `round-price`
-- `decrypt-progress`
-- `decrypt-retry-button`
-
-`encrypt-status`, `join-status` and `eligibility` also expose a `data-state` attribute.
-
-## Verified locally (headless Chrome 2026-12-25, `next start`)
-
-- Page loads with zero console errors. The SDK modules load, and `crossOriginIsolated === true`.
-- Live Round 3 is read from chain (state Open, root `0x8b30…e52c`).
-- A real in-browser encryption of bucket 4 against the live relayer took ~8 s (handle + 230-byte input proof) through the worker, using a read-only mock EIP-1193 provider (random address, no keys).
-- States checked:
-  - wrong-network (chain 56)
-  - "already joined" (Ada's public address)
-  - "not listed" (bad `?proof`)
-  - "signature refused" on decrypt (wallet returns 4001)
-- `lib/merkle.ts` reproduces the live Round 1/2 root `0x4bb0…8f1e` and all 5 proofs from `reports/bsc-testnet-step2.json`.
-
-Not verified here: a real wallet-signed `join()` and a real user decryption. Those need a real wallet extension and a listed, never-joined address.
+CI (`.github/workflows/test.yml`, job `web`) runs `npm ci`, `npm run typecheck`, `npm test` and `npm run build`.

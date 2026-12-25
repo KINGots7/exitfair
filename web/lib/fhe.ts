@@ -6,6 +6,7 @@ import { createPublicClient, createWalletClient, custom, http, type Address, typ
 import { bscTestnet } from "viem/chains";
 import type { ZamaSDK } from "@zama-fhe/sdk";
 import { ENCRYPT_WORKER_URL, EXITFAIR_ADDRESS, RPC_URL } from "./config";
+import { isUserRejection as isRejection } from "./errors";
 
 type SdkModules = {
   core: typeof import("@zama-fhe/sdk");
@@ -94,11 +95,7 @@ export async function classifySdkError(e: unknown): Promise<"rejected" | "retrya
 }
 
 export function isUserRejection(e: unknown): boolean {
-  for (let cur: any = e, i = 0; cur && i < 8; cur = cur.cause, i++) {
-    if (cur.code === 4001 || cur.name === "UserRejectedRequestError" || cur.name === "SigningRejectedError") return true;
-    if (typeof cur.message === "string" && /user (rejected|denied)|rejected the request/i.test(cur.message)) return true;
-  }
-  return false;
+  return isRejection(e);
 }
 
 export function errorText(e: unknown): string {

@@ -1,0 +1,88 @@
+{
+  "test": "step3-part1-live-decrypt",
+  "site": "http://localhost:3418",
+  "account": "0x4692A6D8eAd58ad8ef05B9DF8f7E28fA1B863E1d",
+  "startedAt": "2026-12-25T20:58:54.391Z",
+  "ok": true,
+  "hasEverJoined": true,
+  "steps": {
+    "hasEverJoined (RPC)": true,
+    "http": 200,
+    "crossOriginIsolated": true,
+    "round": "3 / Open",
+    "wallet-address": "0x4692A6D8eAd58ad8ef05B9DF8f7E28fA1B863E1d",
+    "chain-status": "BSC testnet",
+    "pane": "This wallet has already joined",
+    "capsule before decrypt": "joined",
+    "decrypted": {
+      "minBucket": "3",
+      "remainingClaim": "15000000",
+      "lastPayout": null,
+      "minBucketText": "15¢",
+      "remainingClaimText": "$1,500",
+      "lastPayoutText": "None yet",
+      "wallClockMs": 4584,
+      "retries": 0
+    },
+    "capsule history": "empty -> joined -> open+values"
+  },
+  "capsuleHistory": [
+    {
+      "state": "empty",
+      "decryptedShown": false
+    },
+    {
+      "state": "joined",
+      "decryptedShown": false
+    },
+    {
+      "state": "open",
+      "decryptedShown": true
+    }
+  ],
+  "decrypted": {
+    "minBucket": "3",
+    "remainingClaim": "15000000",
+    "lastPayout": null,
+    "minBucketText": "15¢",
+    "remainingClaimText": "$1,500",
+    "lastPayoutText": "None yet",
+    "wallClockMs": 4584,
+    "retries": 0
+  },
+  "checks": {
+    "noJoinControls": true,
+    "capsuleNotOpenBeforeDecrypt": true,
+    "capsuleOpenOnlyAfterDecrypt": true,
+    "capsuleOpenAtEnd": true,
+    "noTransactionAttempted": true,
+    "typedDataSignatures": 1,
+    "pageContainsPrivateKey": false,
+    "consoleContainsPrivateKey": false
+  },
+  "consoleErrors": [],
+  "ethereumMethodsCalled": [
+    "eth_accounts",
+    "eth_chainId",
+    "eth_requestAccounts",
+    "eth_signTypedData_v4"
+  ],
+  "refusedAttempts": [],
+  "typedDataSigned": [
+    {
+      "primaryType": "UserDecryptRequestVerification",
+      "domainName": "Decryption",
+      "chainId": 97
+    }
+  ],
+  "failures": [],
+  "finalError": null,
+  "screenshot": "/workspace/exitfair/reports/step3-part1-live-decrypt.png",
+  "ethereumMethodCounts": {
+    "eth_accounts": 1,
+    "eth_chainId": 2,
+    "eth_requestAccounts": 1,
+    "eth_signTypedData_v4": 1
+  },
+  "finishedAt": "2026-12-25T20:59:03.876Z"
+}

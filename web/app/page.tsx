@@ -1,5 +1,5 @@
-import ClientOnly from "@/components/ClientOnly";
+import App from "@/components/App";
 
 export default function Page() {
-  return <ClientOnly />;
+  return <App />;
 }

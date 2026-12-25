@@ -1,0 +1,60 @@
+# ExitFair Step 3 Part 1 - Playwright suite against local production build (next start), system Chrome (2026-12-25T20:58:03Z)
+
+$ npm run test:e2e
+
+Running 24 tests using 2 workers
+
+(node:2140844) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:2140843) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 e2e/reduced-motion.spec.ts:7:3 › reduced motion › static frame, no continuous animation (4.4s)
+  ✓   3 e2e/reduced-motion.spec.ts:27:3 › reduced motion › full motion keeps drawing (control) (4.2s)
+  ✓   4 e2e/screens.spec.ts:13:5 › screens @ 360px › join: no wallet (888ms)
+  ✓   5 e2e/screens.spec.ts:28:5 › screens @ 360px › join: wrong network (chain 0x38) (2.1s)
+  ✓   2 e2e/join-flow.spec.ts:14:3 › listed wallet: choose, seal in browser, confirm final @ 360px (13.2s)
+  ✓   6 e2e/screens.spec.ts:45:5 › screens @ 360px › join: not on the list (random address) (2.1s)
+  ✓   8 e2e/screens.spec.ts:61:5 › screens @ 360px › join: already joined goes straight to the capsule (2.3s)
+  ✓   9 e2e/screens.spec.ts:75:5 › screens @ 360px › join: signature refused keeps the capsule sealed (4.0s)
+  ✓  10 e2e/screens.spec.ts:92:7 › screens @ 360px › replay: placeholder (514ms)
+  ✓  11 e2e/screens.spec.ts:92:7 › screens @ 360px › round: placeholder (476ms)
+  ✓  12 e2e/screens.spec.ts:13:5 › screens @ 1280px › join: no wallet (2.2s)
+  ✓  13 e2e/screens.spec.ts:28:5 › screens @ 1280px › join: wrong network (chain 0x38) (3.7s)
+  ✓   7 e2e/join-flow.spec.ts:14:3 › listed wallet: choose, seal in browser, confirm final @ 1280px (14.3s)
+(node:2142086) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  14 e2e/screens.spec.ts:45:5 › screens @ 1280px › join: not on the list (random address) (2.3s)
+  ✓  15 e2e/no-webgl.spec.ts:10:5 › WebGL disabled › static fallback, page fully works @ 360px (940ms)
+  ✓  17 e2e/no-webgl.spec.ts:10:5 › WebGL disabled › static fallback, page fully works @ 1280px (986ms)
+  ✓  16 e2e/screens.spec.ts:61:5 › screens @ 1280px › join: already joined goes straight to the capsule (2.3s)
+  ✓  18 e2e/screens.spec.ts:75:5 › screens @ 1280px › join: signature refused keeps the capsule sealed (2.7s)
+  ✓  19 e2e/screens.spec.ts:92:7 › screens @ 1280px › replay: placeholder (496ms)
+  ✓  20 e2e/screens.spec.ts:92:7 › screens @ 1280px › round: placeholder (441ms)
+  ✓  21 e2e/screens.spec.ts:106:1 › headers: cross-origin isolated, no external font/CSS requests (1.4s)
+  ✓  22 e2e/screens.spec.ts:121:1 › observer count comes only from the chain (1.6s)
+  ✓  23 e2e/screens.spec.ts:130:1 › observer count read failure says so (never claims zero) (2.8s)
+  ✓  24 e2e/screens.spec.ts:146:1 › public RPC down shows an error with a next action (2.5s)
+
+  24 passed (49.5s)
+exit: 0
+
+$ npm run test:live   (victim_fay, decrypt only, no transaction)
+- hasEverJoined (RPC): true
+- http: 200
+- crossOriginIsolated: true
+- round: 3 / Open
+- wallet-address: 0x4692A6D8eAd58ad8ef05B9DF8f7E28fA1B863E1d
+- chain-status: BSC testnet
+- pane: This wallet has already joined
+- capsule before decrypt: joined
+- decrypted: {"minBucket":"3","remainingClaim":"15000000","lastPayout":null,"minBucketText":"15¢","remainingClaimText":"$1,500","lastPayoutText":"None yet","wallClockMs":4584,"retries":0}
+- capsule history: empty -> joined -> open+values
+
+==== ExitFair Step 3 Part 1 live decrypt ====
+ok: true  site: http://localhost:3418  account: 0x4692A6D8eAd58ad8ef05B9DF8f7E28fA1B863E1d
+decrypted: minBucket=3 remainingClaim=15000000 lastPayout=None yet
+capsule: empty -> joined -> open
+ethereum methods: eth_accounts, eth_chainId, eth_requestAccounts, eth_signTypedData_v4  refused: 0
+console errors: 0
+screenshot: /workspace/exitfair/reports/step3-part1-live-decrypt.png  result: /workspace/exitfair/reports/step3-part1-live-decrypt.json
+exit: 0

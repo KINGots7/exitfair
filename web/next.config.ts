@@ -16,7 +16,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  // The SDK is only ever imported dynamically inside client-side event handlers / effects
+  // The SDK is only ever imported dynamically inside client-side effects / event handlers
   // (see lib/fhe.ts). Keep it out of any server bundle just in case.
   serverExternalPackages: ["@zama-fhe/sdk", "@fhevm/sdk"],
   async headers() {

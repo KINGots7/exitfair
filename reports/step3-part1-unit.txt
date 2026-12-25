@@ -1,0 +1,88 @@
+# ExitFair Step 3 Part 1 - typecheck, unit tests, build (2026-12-25T20:57:38Z)
+
+$ npx tsc --noEmit
+tsc: OK (exit 0)
+
+$ npm test
+
+ RUN  v5.1.2 /workspace/exitfair/web
+
+ ✓ test/errors.test.ts > errorView > gives every kind a title, a body and one action 3ms
+ ✓ test/errors.test.ts > errorView > no wallet: desktop reload vs phone wallet browser 0ms
+ ✓ test/errors.test.ts > errorView > wrong network offers a switch to chain 97 0ms
+ ✓ test/errors.test.ts > errorView > not on the list: demo spot request, public data warning, honest next-build label 0ms
+ ✓ test/errors.test.ts > errorView > already joined opens the capsule 0ms
+ ✓ test/errors.test.ts > errorView > refusals are worded per step 0ms
+ ✓ test/errors.test.ts > errorView > other kinds 0ms
+ ✓ test/errors.test.ts > classifyError > user rejection (EIP-1193 4001, viem, SDK) 1ms
+ ✓ test/errors.test.ts > classifyError > contract reverts by custom error name (viem ContractFunctionRevertedError shape) 1ms
+ ✓ test/errors.test.ts > classifyError > reverted receipt and unconfirmed receipt 0ms
+ ✓ test/errors.test.ts > classifyError > no gas and wrong chain 0ms
+ ✓ test/errors.test.ts > classifyError > relayer slow / down during encrypt and decrypt 0ms
+ ✓ test/errors.test.ts > classifyError > public RPC down 0ms
+ ✓ test/errors.test.ts > classifyError > unknown stays unknown 0ms
+ ✓ test/format.test.ts > price labels > maps bucket 1..8 to 5..40 cents 2ms
+ ✓ test/format.test.ts > price labels > treats 0, 255 and out-of-range buckets as never exit 0ms
+ ✓ test/format.test.ts > price labels > offers the 8 buckets plus never exit (0) last 0ms
+ ✓ test/format.test.ts > price labels > round price text 0ms
+ ✓ test/format.test.ts > price labels > never uses the words cleared or sold 1ms
+ ✓ test/format.test.ts > round state labels > maps the RoundState enum to words 0ms
+ ✓ test/format.test.ts > round state labels > knows when the round price is public 0ms
+ ✓ test/format.test.ts > claim and payout maths > formats claims in $0.0001 units 13ms
+ ✓ test/format.test.ts > claim and payout maths > formats cUSDC base units (6 decimals) 0ms
+ ✓ test/format.test.ts > claim and payout maths > payout = claimUnits * cents, as ExitFair._settleOne 0ms
+ ✓ test/format.test.ts > claim and payout maths > minimum payout sentence 0ms
+ ✓ test/format.test.ts > claim and payout maths > decrypted values 0ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > is the Round 3 list with 6 leaves 2ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > rebuilds the known on-chain Round 3 root 5ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > gives every listed wallet a proof that verifies against the root 4ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > finds fay with claim 15,000,000 regardless of address case 1ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > rejects a wrong claim size for a listed wallet 1ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > rejects another wallet's proof 1ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > reports an unlisted wallet as absent 1ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > reports an empty list as no-list 0ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > single-leaf tree: root is the leaf and the proof is empty 1ms
+
+ Test Files  3 passed (3)
+      Tests  35 passed (35)
+   Start at  21:57:45
+   Duration  318ms (import 73%, tests 16%, transform 7%, worker 4%)
+
+
+$ npm run build
+
+> exitfair-web@0.4.0-part1 prebuild
+> npm run copy-worker
+
+
+> exitfair-web@0.4.0-part1 copy-worker
+> node scripts/copy-worker.mjs
+
+copied @zama-fhe/sdk@3.10.0 encrypt.worker.js -> public/zama/
+
+> exitfair-web@0.4.0-part1 build
+> next build
+
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 31ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 4.9s
+  Running TypeScript ...
+  Finished TypeScript in 5.8s ...
+  Collecting page data using 5 workers ...
+  Generating static pages using 5 workers (0/4) ...
+  Generating static pages using 5 workers (1/4) 
+  Generating static pages using 5 workers (2/4) 
+  Generating static pages using 5 workers (3/4) 
+✓ Generating static pages using 5 workers (4/4) in 182ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+└ ○ /icon.svg
+
+
+○  (Static)  prerendered as static content
+

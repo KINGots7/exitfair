@@ -12,6 +12,9 @@ export const ENCRYPT_WORKER_URL = "/zama/encrypt.worker.js";
 export const ROUND_STATES = ["None", "Open", "Closed", "Settling", "Settled", "Cancelled"] as const;
 export const NEVER_EXIT = 255;
 export const CENTS_PER_BUCKET = 5;
+export const NUM_BUCKETS = 8;
+export const MIN_PARTICIPANTS = 5;
+export const RELAYER_URL = "https://relayer.testnet.zama.org";
 /** Claim units are $0.0001. */
 export const CLAIM_UNITS_PER_DOLLAR = 10_000n;
 
