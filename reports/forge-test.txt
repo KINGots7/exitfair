@@ -1,0 +1,45 @@
+No files changed, compilation skipped
+
+Ran 26 tests for test/ExitFair.t.sol:ExitFairTest
+[PASS] testFuzz_Sanitise_OutOfRange(uint8) (runs: 256, μ: 2336261, ~: 2336263)
+[PASS] testFuzz_ValidMinimum_FillsExactBuckets(uint8) (runs: 256, μ: 1182675, ~: 1182576)
+Logs:
+  Bound result 1
+
+[PASS] test_ACL_BucketTotals_ContractOnly() (gas: 5082958)
+[PASS] test_ACL_VictimPrivateState() (gas: 2317296)
+[PASS] test_BucketTotal_InvalidIndex_Reverts() (gas: 21598)
+[PASS] test_BucketTotals_AdaBenChi() (gas: 3466123)
+[PASS] test_DuplicateJoin_Reverts() (gas: 1162512)
+[PASS] test_EmptyProof_Reverts() (gas: 9668)
+[PASS] test_GarbageProof_Reverts() (gas: 9956)
+[PASS] test_HCU_OneJoin() (gas: 2616346)
+Logs:
+  join() HCU total (transaction): 2390096
+  join() HCU depth (maxHandle):   413000
+  limit HCU per tx:               20000000
+  limit HCU depth per tx:         5000000
+
+[PASS] test_HCU_OpenRound() (gas: 541548)
+Logs:
+  openRound() HCU total: 256
+  openRound() HCU depth: 32
+
+[PASS] test_JoinAfterDeadline_Reverts() (gas: 42889)
+[PASS] test_JoinNoRound_Reverts() (gas: 2247290)
+[PASS] test_JoinedEvent_ExactFields() (gas: 1147099)
+[PASS] test_JoinedEvent_IdenticalForBucket2And8() (gas: 2605874)
+[PASS] test_OpenRound_OnlyFund() (gas: 39511)
+[PASS] test_OpenRound_TotalsStartAtEncryptedZero() (gas: 35507)
+[PASS] test_OpenRound_Validation() (gas: 121689)
+[PASS] test_OpenRound_WhileOpen_Reverts() (gas: 44013)
+[PASS] test_Outsider_Reverts() (gas: 37921)
+[PASS] test_Sanitise_255() (gas: 2335427)
+[PASS] test_Sanitise_Nine() (gas: 2335493)
+[PASS] test_Sanitise_Zero() (gas: 2335381)
+[PASS] test_SecondRound_FreshTotalsAndJoinFlags() (gas: 1689776)
+[PASS] test_SomeoneElsesProof_Reverts() (gas: 40142)
+[PASS] test_WrongClaimSize_Reverts() (gas: 40098)
+Suite result: ok. 26 passed; 0 failed; 0 skipped; finished in 3.82s (6.84s CPU time)
+
+Ran 1 test suite in 3.82s (3.82s CPU time): 26 tests passed, 0 failed, 0 skipped (26 total tests)

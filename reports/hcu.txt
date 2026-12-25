@@ -1,0 +1,16 @@
+ExitFair Step 1 - HCU measurement (fhevm-forge v0.14.1 metering stack, in-memory, @fhevm/solidity 0.14.9)
+Measured with resetHCU() -> one call -> lastHCU() (FhevmHCUMeter), see test/ExitFair.t.sol.
+
+join() - ONE call, all 8 buckets updated (test_HCU_OneJoin, 2nd joiner so bucket totals are non-trivial)
+  HCU total (FhevmHCUMeter.transaction): 2390096
+  HCU depth (FhevmHCUMeter.maxHandle):   413000
+
+openRound() - 8 trivial encrypted zeros (test_HCU_OpenRound)
+  HCU total: 256
+  HCU depth: 32
+
+Limits (live BSC Testnet HCULimit v0.5.0 at 0x7bDfa66E82659de3e47C6bc69E97B82f7142441E):
+  getMaxHCUPerTx()      = 20,000,000  -> join uses 11.95%  (headroom ~8.4x)
+  getMaxHCUDepthPerTx() =  5,000,000  -> join uses  8.26%  (headroom ~12.1x)
+
+Result: PASS (join below both limits; asserted with assertLt in the test).

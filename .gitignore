@@ -1,0 +1,23 @@
+# Foundry build artefacts
+cache/
+out/
+broadcast/
+
+# Secrets - never commit
+.env
+.env.*
+!.env.example
+*.key
+*wallet*.json
+deployer.json
+
+# JS tooling
+node_modules/
+
+# Misc
+.logs/
+.ignore/
+docs/
+
+# Soldeer packages (restored from soldeer.lock via `forge soldeer install`)
+dependencies/
