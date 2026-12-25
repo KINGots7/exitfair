@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getAddress, type Address, type EIP1193Provider } from "viem";
 import { ADD_CHAIN_PARAMS, CHAIN_ID, CHAIN_ID_HEX } from "@/lib/config";
 import { readAccount } from "@/lib/chain";
+import { setReadWallet } from "@/lib/rpc";
 import { classifyError, errorDetail, errorChain, type ErrorKind, type Phase } from "@/lib/errors";
 import { SessionGuard, type SessionToken } from "@/lib/session";
 
@@ -58,6 +59,9 @@ export function useWallet() {
   /** Moves on provider change, chainChanged and disconnect. An eth_chainId read applies only if it did not move. */
   const chainEpoch = useRef(0);
   const chainKnown = useRef(false);
+  /** Balance/hasEverJoined reads: monotonic id (newest wins) + count in flight (interval ticks never overlap). */
+  const acctSeq = useRef(0);
+  const acctInFlight = useRef(0);
 
   const setChain = useCallback((c: number | null) => {
     chainKnown.current = c !== null && Number.isFinite(c);
@@ -125,6 +129,9 @@ export function useWallet() {
   useEffect(() => {
     const p = provider;
     if (!p) return;
+    // Last-resort reads (all public RPCs down) may go through this provider - lib/rpc.ts checks eth_chainId === 97
+    // right before every such read and never reads through it on any other chain.
+    setReadWallet(p);
     chainEpoch.current++; // new provider: any chain read of the old one is stale
     const t0 = guard.current.current();
     p.request({ method: "eth_accounts" })
@@ -152,6 +159,7 @@ export function useWallet() {
     p.on?.("disconnect", onDisconnect as never);
     return () => {
       chainEpoch.current++;
+      setReadWallet(null);
       p.removeListener?.("accountsChanged", onAccounts as never);
       p.removeListener?.("chainChanged", onChain as never);
       p.removeListener?.("disconnect", onDisconnect as never);
@@ -159,27 +167,35 @@ export function useWallet() {
   }, [provider, applyAccount, readChain]);
 
   // ---------------------------------------------------------------- balance + hasEverJoined (session-bound)
-  const refreshAccount = useCallback(async () => {
+  // kind "poll" (interval tick) is skipped while a read is running; any other call starts a new read and only the
+  // newest read of the current session may write state.
+  const refreshAccount = useCallback(async (kind: "poll" | "manual" = "manual") => {
     const t = guard.current.current();
     if (!t.account) {
       setBalance(null);
       setJoined(null);
       return;
     }
+    if (kind === "poll" && acctInFlight.current > 0) return;
+    const id = ++acctSeq.current;
+    acctInFlight.current++;
+    if (kind === "manual") setReadFailed(false); // "Try again": the old failure is not shown while we read again
     try {
       const r = await readAccount(getAddress(t.account));
-      if (!guard.current.isCurrent(t)) return; // wallet changed while reading: drop
+      if (!guard.current.isCurrent(t) || id !== acctSeq.current) return; // wallet changed or a newer read exists: drop
       setBalance(r.balance);
       setJoined(r.joined);
       setReadFailed(false);
     } catch {
-      if (guard.current.isCurrent(t)) setReadFailed(true);
+      if (guard.current.isCurrent(t) && id === acctSeq.current) setReadFailed(true);
+    } finally {
+      acctInFlight.current--;
     }
   }, []);
 
   useEffect(() => {
     refreshAccount();
-    const t = setInterval(refreshAccount, 20_000);
+    const t = setInterval(() => refreshAccount("poll"), 20_000);
     return () => clearInterval(t);
   }, [refreshAccount, session]);
 

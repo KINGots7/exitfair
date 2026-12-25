@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { checkLayout, connect, fakeWallet, FAY, randomAddress, waitForRound, watchConsole } from "./helpers";
+import { checkLayout, connect, fakeWallet, FAY, randomAddress, RPCS, waitForRound, watchConsole } from "./helpers";
 
 const VIEWPORTS = [
   { name: "360", width: 360, height: 800 },
@@ -136,14 +136,15 @@ test("observer count comes only from the chain", async ({ page }) => {
 });
 
 test("observer count read failure says so (never claims zero)", async ({ page }) => {
-  // Only calls to the cUSDC token (observerCount) are made to fail.
-  await page.route("https://bsc-testnet-rpc.publicnode.com/**", async (route) => {
-    const body = route.request().postData() ?? "";
-    if (body.includes('"eth_call"') && body.toLowerCase().includes("0xbd875fbc6048461f703691793049da082cef9e78")) {
-      return route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "down" });
-    }
-    return route.continue();
-  });
+  // Only calls to the cUSDC token (observerCount) are made to fail, on every public RPC (they are fallbacks).
+  for (const rpc of RPCS)
+    await page.route(`${rpc}/**`, async (route) => {
+      const body = route.request().postData() ?? "";
+      if (body.includes('"eth_call"') && body.toLowerCase().includes("0xbd875fbc6048461f703691793049da082cef9e78")) {
+        return route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "down" });
+      }
+      return route.continue();
+    });
   await page.goto("/#join");
   const oc = page.getByTestId("observer-count");
   await expect(oc).toHaveAttribute("data-status", "error", { timeout: 60_000 });
@@ -152,7 +153,9 @@ test("observer count read failure says so (never claims zero)", async ({ page })
 });
 
 test("public RPC down shows an error with a next action", async ({ page }) => {
-  await page.route("https://bsc-testnet-rpc.publicnode.com/**", (route) => route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "down" }));
+  // Every public RPC is down (the read-only test wallet refuses eth_call, so the wallet fallback fails too).
+  for (const rpc of RPCS)
+    await page.route(`${rpc}/**`, (route) => route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "down" }));
   await fakeWallet(page, { address: FAY });
   await page.goto("/#join");
   await connect(page);

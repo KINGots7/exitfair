@@ -2,11 +2,12 @@
 // Browser-only wrapper around @zama-fhe/sdk. Every SDK import here is a dynamic import() executed from a
 // client-side effect or click handler, so the SDK (and its embedded TFHE/KMS WASM) never runs during SSR
 // and is split into its own lazily-loaded chunk.
-import { createPublicClient, createWalletClient, custom, http, type Address, type EIP1193Provider, type Hex } from "viem";
+import { createWalletClient, custom, type Address, type EIP1193Provider, type Hex } from "viem";
 import { bscTestnet } from "viem/chains";
 import type { ZamaSDK } from "@zama-fhe/sdk";
 import { ENCRYPT_WORKER_URL, EXITFAIR_ADDRESS, RPC_URL } from "./config";
 import { isUserRejection as isRejection } from "./errors";
+import { publicClients } from "./rpc";
 import { e2eHooks } from "./e2e";
 
 type SdkModules = {
@@ -42,7 +43,8 @@ export async function getSdk(ethereum: EIP1193Provider, account: Address): Promi
   // bscTestnet preset: relayerUrl https://relayer.testnet.zama.org (shared public testnet relayer, no API key),
   // ACL/KMS/InputVerifier addresses for chain 97. Only the RPC is overridden.
   const chain = { ...m.chains.bscTestnet, network: RPC_URL };
-  const publicClient = createPublicClient({ chain: bscTestnet, transport: http(RPC_URL) });
+  // Same public RPC fallback list as every other read (lib/rpc.ts).
+  const publicClient = publicClients.client();
   const walletClient = createWalletClient({ account, chain: bscTestnet, transport: custom(ethereum) });
   const config = m.viem.createConfig({
     chains: [chain],

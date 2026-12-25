@@ -7,12 +7,17 @@
 //    see lib/e2e.ts) so no Zama relayer is needed; decrypt can be held per wallet.
 // Every other cross-origin request is recorded in `chain.external` and answered 503 (tests assert none happen).
 import type { Page, Route } from "@playwright/test";
-import { decodeFunctionData, encodeFunctionResult, getAddress, keccak256, parseAbi, toHex, type Hex } from "viem";
+import { decodeFunctionData, encodeFunctionResult, getAddress, keccak256, parseAbi, toFunctionSelector, toHex, type Hex } from "viem";
 import { exitFairAbi } from "../lib/exitfair-abi";
 import { buildTree, leafOf } from "../lib/merkle";
 import { ROUND_LEAVES } from "../lib/round-leaves";
 import { CUSDC_ADDRESS, EXITFAIR_ADDRESS } from "../lib/config";
-import { RPC } from "./helpers";
+import { RPC, RPCS } from "./helpers";
+
+/** Separate RPC the mock wallet forwards its reads to (so public RPC failures can be simulated independently). */
+export const WALLET_RPC = "https://wallet-rpc.test";
+/** How a mocked RPC host behaves: answer, never answer, or an HTTP error status. */
+export type HostMode = "ok" | "hang" | 429 | 500;
 
 export const FAY = getAddress("0x4692A6D8eAd58ad8ef05B9DF8f7E28fA1B863E1d"); // listed, claim $1,500
 export const ELI = getAddress("0x0a5AD7269A07f338398f4f18cB644F37c3D2bE9C"); // listed, claim $1,000
@@ -45,8 +50,19 @@ export class MockChain {
   failJoinedRead = false;
   /** hasEverJoined eth_calls answered so far (successful or not). */
   joinedReads = 0;
+  /** hasEverJoined eth_calls get HTTP 500 (transport failure) on every host while true. */
+  failJoinedHttp = false;
   external: string[] = [];
   methods: string[] = [];
+  /** Per-host behaviour (origin -> mode); missing = "ok". */
+  hostMode: Record<string, HostMode> = {};
+  /** JSON-RPC requests seen per origin (incl. failed / hung ones). */
+  hits: Record<string, number> = {};
+
+  /** Sets every public RPC host (not the wallet's RPC) to `mode`. */
+  allPublic(mode: HostMode) {
+    for (const h of RPCS) this.hostMode[h] = mode;
+  }
 
   constructor(opts: { joined?: string[] } = {}) {
     for (const j of opts.joined ?? []) this.joined.add(j.toLowerCase());
@@ -209,19 +225,31 @@ export class MockChain {
     }
   }
 
-  /** Routes the public RPC to this chain and answers every other external origin 503 (recorded). */
+  /** Routes the public RPCs (+ the mock wallet's RPC) to this chain and answers every other external origin 503 (recorded). */
   async attach(page: Page) {
     const cors = { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+    const hosts: string[] = [...RPCS, WALLET_RPC];
+    const joinedSel = toFunctionSelector("hasEverJoined(address)");
     await page.route(
       (u) => u.protocol.startsWith("http") && !/^(localhost|127\.0\.0\.1)$/.test(u.hostname),
       async (route: Route) => {
         const url = route.request().url();
-        if (!url.startsWith(RPC)) {
+        const host = hosts.find((h) => url.startsWith(h));
+        if (!host) {
           this.external.push(url);
           return route.fulfill({ status: 503, headers: cors, body: "offline test" });
         }
         if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-        const body = JSON.parse(route.request().postData() ?? "{}");
+        this.hits[host] = (this.hits[host] ?? 0) + 1;
+        const mode = this.hostMode[host] ?? "ok";
+        if (mode === "hang") return; // never answered (the app's own timeout aborts the fetch)
+        if (typeof mode === "number") return route.fulfill({ status: mode, headers: cors, body: mode === 429 ? "Too Many Requests" : "Internal Server Error" });
+        const raw = route.request().postData() ?? "{}";
+        if (this.failJoinedHttp && raw.includes(joinedSel.slice(2))) {
+          this.joinedReads++;
+          return route.fulfill({ status: 500, headers: cors, body: "Internal Server Error" });
+        }
+        const body = JSON.parse(raw);
         const out = Array.isArray(body) ? body.map((b) => this.answer(b)) : this.answer(body);
         return route.fulfill({ status: 200, headers: cors, body: JSON.stringify(out) });
       },
@@ -243,11 +271,14 @@ export type WalletOpts = {
   chainId?: string;
   /** Delay (ms) before the wallet answers eth_accounts / eth_chainId (to force a reply order). */
   delays?: { accounts?: number; chainId?: number };
+  /** Where the wallet forwards reads (default: the first public RPC, like a wallet using the same node). */
+  rpc?: string;
 };
 
 /**
  * Installs (before any page script) the mock wallet, the FHE stand-in and a "text ever shown" recorder.
- * In the page: window.__fw = { setAccount(a), emit(ev, x), hold(name), open(name), waiting(name), listenerCount(ev), inject() }.
+ * In the page: window.__fw = { setAccount(a), emit(ev, x), hold(name), open(name), waiting(name), listenerCount(ev), inject(), calls }.
+ * `calls` lists every EIP-1193 method the app asked the wallet for, in order.
  */
 export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
   await page.addInitScript(
@@ -278,6 +309,7 @@ export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
       const emit = (ev: string, a: unknown) => (listeners[ev] ?? []).slice().forEach((f) => f(a));
       const err = (code: number, message: string) => Object.assign(new Error(message), { code });
       let id = 1;
+      const calls: string[] = [];
       const forward = async (method: string, params?: unknown[]) => {
         const r = await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: id++, method, params: params ?? [] }) });
         const j = await r.json();
@@ -287,6 +319,7 @@ export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
       const provider = {
         isMetaMask: true,
         async request({ method, params }: { method: string; params?: unknown[] }) {
+          calls.push(method);
           switch (method) {
             case "eth_requestAccounts":
               connected = true;
@@ -352,6 +385,7 @@ export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
         waiting: (n: string) => gates[n]?.waiting ?? 0,
         listenerCount: (ev: string) => (listeners[ev] ?? []).length,
         inject,
+        calls,
       };
       // FHE stand-in (lib/e2e.ts; ignored by normal builds).
       (window as unknown as { __EXITFAIR_E2E__: unknown }).__EXITFAIR_E2E__ = {
@@ -382,7 +416,7 @@ export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
       late: opts.late ?? false,
       eip6963Only: opts.eip6963Only ?? false,
       decryptValues: Object.fromEntries(Object.entries(opts.decryptValues ?? {}).map(([k, v]) => [k.toLowerCase(), v])),
-      rpc: RPC,
+      rpc: opts.rpc ?? RPC,
       receiptPollMs: opts.receiptPollMs ?? 250,
       receiptTimeoutMs: opts.receiptTimeoutMs ?? 30_000,
       chainId: opts.chainId ?? "0x61",
@@ -402,6 +436,8 @@ export const fw = {
   listenerCount: (page: Page, ev: string) => page.evaluate((x) => (window as unknown as { __fw: { listenerCount(e: string): number } }).__fw.listenerCount(x), ev),
   emit: (page: Page, ev: string, a: unknown) => page.evaluate(([e, x]) => (window as unknown as { __fw: { emit(e: string, a: unknown): void } }).__fw.emit(e as string, x), [ev, a] as const),
   inject: (page: Page) => page.evaluate(() => (window as unknown as { __fw: { inject(): void } }).__fw.inject()),
+  /** EIP-1193 methods the app asked the wallet for. */
+  calls: (page: Page) => page.evaluate(() => [...(window as unknown as { __fw: { calls: string[] } }).__fw.calls]),
 };
 
 /** localStorage pending-join record for a wallet (any round), or null. */

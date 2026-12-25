@@ -2,7 +2,16 @@ import type { Address } from "viem";
 
 export const CHAIN_ID = 97;
 export const CHAIN_ID_HEX = "0x61";
-export const RPC_URL = "https://bsc-testnet-rpc.publicnode.com";
+/**
+ * Public BSC testnet RPCs, tried in this order by lib/rpc.ts (viem fallback). All three answer CORS for any origin
+ * and need no API key. RPC_URL is the first one (kept for the Zama SDK chain preset).
+ */
+export const PUBLIC_RPC_URLS = [
+  "https://bsc-testnet-rpc.publicnode.com",
+  "https://bsc-testnet-dataseed.bnbchain.org",
+  "https://bsc-testnet.drpc.org",
+] as const;
+export const RPC_URL = PUBLIC_RPC_URLS[0];
 export const EXPLORER = "https://testnet.bscscan.com";
 export const EXITFAIR_ADDRESS: Address = "0x5B5FcA6321234E7c206Da9Cf83d0FA8A41309Fe7";
 export const CUSDC_ADDRESS: Address = "0xbD875FBC6048461f703691793049Da082CeF9e78";
@@ -22,7 +31,7 @@ export const ADD_CHAIN_PARAMS = {
   chainId: CHAIN_ID_HEX,
   chainName: "BNB Smart Chain Testnet",
   nativeCurrency: { name: "tBNB", symbol: "tBNB", decimals: 18 },
-  rpcUrls: [RPC_URL],
+  rpcUrls: [...PUBLIC_RPC_URLS],
   blockExplorerUrls: [EXPLORER],
 };
 

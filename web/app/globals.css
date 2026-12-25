@@ -42,7 +42,7 @@ dl div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border
 .jt{text-align:center;font-weight:700;min-height:1.6em}
 .jp{background:#fff;border-radius:28px;padding:26px 22px;box-shadow:0 22px 50px -26px #101112}
 @media(min-width:880px){.jg{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);padding-block:44px}.jg .scene{height:480px}.jp{padding:38px}}
-.rnd{font-size:15px;color:var(--soft);margin-bottom:12px}.rnd .rp{display:block;color:var(--ink);font-weight:700}
+.rnd{font-size:15px;color:var(--soft);margin-bottom:12px}.rnd .slow{display:block;margin-top:6px;color:var(--ink);font-weight:650}.rnd .rr{display:flex;margin-top:10px}.rnd .rp{display:block;color:var(--ink);font-weight:700}
 .who{font-size:15px;margin:-8px 0 16px;overflow-wrap:anywhere}
 .bar{display:flex;gap:6px;margin-bottom:22px}.bar i{flex:1;height:8px;border-radius:4px;background:var(--pale);overflow:hidden}
 .bar i::after{content:"";display:block;height:100%;border-radius:4px;background:var(--hot);transform:scaleX(0);transform-origin:left;transition:transform .6s ease}.bar .on::after{transform:none}

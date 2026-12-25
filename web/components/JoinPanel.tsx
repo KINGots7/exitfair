@@ -195,14 +195,30 @@ export default function JoinPanel() {
                   </span>
                 )}
               </>
-            ) : f.roundErr ? (
-              <span data-testid="round-state" data-state="error">
-                The round could not be read from the chain.
-              </span>
+            ) : f.roundErr && !f.roundLoading ? (
+              <>
+                <span data-testid="round-state" data-state="error">
+                  The round could not be read from the chain.
+                </span>
+                {view?.kind !== "rpc-down" && (
+                  <span className="act rr">
+                    <button type="button" className="plain" data-testid="round-retry" onClick={f.reloadRound}>
+                      Try again
+                    </button>
+                  </span>
+                )}
+              </>
             ) : (
-              <span data-testid="round-state" data-state="loading">
-                Reading the round from the chain…
-              </span>
+              <>
+                <span data-testid="round-state" data-state="loading">
+                  Reading the round from the chain…
+                </span>
+                {f.roundSlow && (
+                  <span className="slow" data-testid="round-slow">
+                    Still trying. Switching to a backup connection.
+                  </span>
+                )}
+              </>
             )}
           </p>
           <div className="bar" aria-hidden="true">

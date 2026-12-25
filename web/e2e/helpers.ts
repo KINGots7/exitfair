@@ -2,6 +2,8 @@ import { expect, type Page } from "@playwright/test";
 
 export const FAY = "0x4692A6D8eAd58ad8ef05B9DF8f7E28fA1B863E1d"; // public address, listed + already joined in Round 3
 export const RPC = "https://bsc-testnet-rpc.publicnode.com";
+/** All public RPCs the app may use, in fallback order (lib/config.ts PUBLIC_RPC_URLS). */
+export const RPCS = ["https://bsc-testnet-rpc.publicnode.com", "https://bsc-testnet-dataseed.bnbchain.org", "https://bsc-testnet.drpc.org"] as const;
 
 /**
  * Read-only fake EIP-1193 wallet (no keys). Refuses anything that would sign or send.
@@ -53,11 +55,17 @@ export function randomAddress() {
   return `0x${hex}`;
 }
 
-/** Collects console errors + page errors for the "0 console errors" checks. */
-export function watchConsole(page: Page) {
+/**
+ * Collects console errors + page errors for the "0 console errors" checks.
+ * allowHttpErrors: ignore ONLY Chrome's own network log line for responses a test deliberately fails
+ * ("Failed to load resource: the server responded with a status of 429/500/503") - not app errors.
+ */
+export function watchConsole(page: Page, opts: { allowHttpErrors?: boolean } = {}) {
   const errors: string[] = [];
   page.on("console", (m) => {
-    if (m.type() === "error") errors.push(m.text());
+    if (m.type() !== "error") return;
+    if (opts.allowHttpErrors && /^Failed to load resource: the server responded with a status of (429|500|503)\b/.test(m.text())) return;
+    errors.push(m.text());
   });
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   return errors;

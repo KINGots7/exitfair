@@ -5,13 +5,13 @@
 // by the build-time-gated stand-in of lib/e2e.ts (playwright.config.ts builds with NEXT_PUBLIC_EXITFAIR_E2E=1).
 import { expect, test, type Page } from "@playwright/test";
 import { checkLayout, connect, waitForRound, watchConsole } from "./helpers";
-import { ELI, everShown, FAY, fw, handlesOf, installMockWallet, MockChain, storedPending, type WalletOpts } from "./mocks";
+import { ELI, everShown, FAY, fw, handlesOf, installMockWallet, MockChain, storedPending, WALLET_RPC, type WalletOpts } from "./mocks";
 
 test.skip(!!process.env.BASE_URL, "needs the local e2e build (NEXT_PUBLIC_EXITFAIR_E2E=1) - not available on a deployed preview");
 test.use({ viewport: { width: 1280, height: 800 } });
 
-async function setup(page: Page, chain: MockChain, wallet?: WalletOpts) {
-  const errors = watchConsole(page);
+async function setup(page: Page, chain: MockChain, wallet?: WalletOpts, opts: { allowHttpErrors?: boolean } = {}) {
+  const errors = watchConsole(page, opts);
   await chain.attach(page);
   await installMockWallet(page, wallet);
   return errors;
@@ -513,5 +513,36 @@ test("(m) hasEverJoined read fails after the nonce moved: stays locked and keeps
   await expect(page.getByTestId("join-status")).toHaveAttribute("data-state", "replaced", { timeout: 15_000 });
   await expect.poll(() => storedPending(page, FAY)).toBeNull();
   await expect(page.getByTestId("decrypt-button")).toHaveText("Open my capsule");
+  await done(page, errors, chain);
+});
+
+test("(n) hasEverJoined read fails at the HTTP level on every public RPC AND through the wallet: Join stays locked", async ({ page }) => {
+  const chain = new MockChain();
+  // The wallet (chain 97) reads through its own RPC, so the wallet fallback of lib/rpc.ts is really exercised.
+  const errors = await setup(page, chain, { rpc: WALLET_RPC }, { allowHttpErrors: true });
+  await page.goto("/#join");
+  await waitForRound(page);
+  await connect(page);
+  await sealAndConfirm(page);
+  const hash = await sendJoinAndLearnNonce(page, chain);
+
+  chain.failJoinedHttp = true; // HTTP 500 for hasEverJoined on publicnode, bnbchain, drpc and the wallet's RPC
+  chain.replace(hash, { joined: true });
+  const hits0 = { ...chain.hits };
+  const reads0 = chain.joinedReads;
+  await expect.poll(() => chain.joinedReads, { timeout: 30_000 }).toBeGreaterThanOrEqual(reads0 + 8); // 2+ full rounds of 4 hosts
+  for (const h of ["https://bsc-testnet-rpc.publicnode.com", "https://bsc-testnet-dataseed.bnbchain.org", "https://bsc-testnet.drpc.org", WALLET_RPC])
+    expect(chain.hits[h] ?? 0, h).toBeGreaterThan(hits0[h] ?? 0);
+  await expect(page.getByTestId("error-message")).toHaveAttribute("data-kind", "tx-unconfirmed");
+  await expect(page.getByTestId("join-status")).toHaveAttribute("data-state", "pending");
+  await expect(page.getByTestId("join-button")).toBeDisabled();
+  expect((await storedPending(page, FAY))?.value.hash).toBe(hash);
+  const shown = await everShown(page);
+  expect(shown).not.toMatch(/replaced or dropped/i);
+  expect(shown).not.toMatch(/nothing was (changed|sent)/i);
+
+  chain.failJoinedHttp = false;
+  await expect(page.getByTestId("join-status")).toHaveAttribute("data-state", "replaced", { timeout: 20_000 });
+  await expect.poll(() => storedPending(page, FAY)).toBeNull();
   await done(page, errors, chain);
 });

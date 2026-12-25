@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { toFunctionSelector } from "viem";
-import { checkLayout, connect, fakeWallet, FAY, RPC, waitForRound, watchConsole } from "./helpers";
+import { checkLayout, connect, fakeWallet, FAY, RPCS, waitForRound, watchConsole } from "./helpers";
 
 // Every listed Round 3 wallet has already joined, so to exercise the choose / seal / final screens we make the
 // page believe FAY has NOT joined by answering only hasEverJoined(FAY) with false. Encryption is REAL (browser +
@@ -15,18 +15,20 @@ for (const vp of [
     test.setTimeout(300_000);
     await page.setViewportSize(vp);
     const errors = watchConsole(page);
-    await page.route(`${RPC}/**`, async (route) => {
-      const body = route.request().postData() ?? "";
-      if (body.includes(HAS_EVER_JOINED.slice(2))) {
-        const { id } = JSON.parse(body);
-        return route.fulfill({
-          status: 200,
-          headers: { "content-type": "application/json", "access-control-allow-origin": "*" },
-          body: JSON.stringify({ jsonrpc: "2.0", id, result: "0x" + "0".repeat(64) }),
-        });
-      }
-      return route.continue();
-    });
+    // On every public RPC: the app falls back between them (lib/rpc.ts).
+    for (const rpc of RPCS)
+      await page.route(`${rpc}/**`, async (route) => {
+        const body = route.request().postData() ?? "";
+        if (body.includes(HAS_EVER_JOINED.slice(2))) {
+          const { id } = JSON.parse(body);
+          return route.fulfill({
+            status: 200,
+            headers: { "content-type": "application/json", "access-control-allow-origin": "*" },
+            body: JSON.stringify({ jsonrpc: "2.0", id, result: "0x" + "0".repeat(64) }),
+          });
+        }
+        return route.continue();
+      });
     page.on("request", (r) => {
       if ((r.postData() ?? "").includes("eth_sendRawTransaction")) throw new Error("a transaction was broadcast");
     });

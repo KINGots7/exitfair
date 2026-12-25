@@ -1,10 +1,8 @@
 // Chain reads + the join transaction. Same calls and order as the Phase 1 spike (components/Spike.tsx at 77b564e),
 // moved out of the component so hooks can share them.
 import {
-  createPublicClient,
   createWalletClient,
   custom,
-  http,
   parseAbi,
   TransactionNotFoundError,
   TransactionReceiptNotFoundError,
@@ -14,10 +12,12 @@ import {
 } from "viem";
 import { bscTestnet } from "viem/chains";
 import { exitFairAbi } from "./exitfair-abi";
-import { EXITFAIR_ADDRESS, RPC_URL } from "./config";
+import { EXITFAIR_ADDRESS } from "./config";
 import type { WatchDeps } from "./pending-tx";
+import { readChain, type ReadDeps } from "./rpc";
 
-export const publicClient = createPublicClient({ chain: bscTestnet, transport: http(RPC_URL) });
+// Every read below goes through readChain() (lib/rpc.ts): public RPC fallback list, then the wallet only if it is
+// on chain 97, and a hard 12.5 s deadline per call.
 
 export type RoundView = {
   id: bigint;
@@ -31,51 +31,60 @@ export type RoundView = {
   readAt: number;
 };
 
-export async function readRound(): Promise<RoundView> {
-  const id = await publicClient.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "currentRoundId" });
-  const [r, pc] = await Promise.all([
-    publicClient.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "getRound", args: [id] }),
-    publicClient.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "participantCount" }),
-  ]);
-  return {
-    id,
-    merkleRoot: r.merkleRoot,
-    deadline: r.deadline,
-    priceCapBucket: r.priceCapBucket,
-    winningBucket: r.winningBucket,
-    state: r.state,
-    joins: r.joins,
-    participantCount: pc,
-    readAt: Date.now(),
-  };
+/** `deps` overrides lib/rpc.ts defaults (unit tests only). */
+export function readRound(deps?: Partial<ReadDeps>): Promise<RoundView> {
+  return readChain(async (client) => {
+    const id = await client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "currentRoundId" });
+    const [r, pc] = await Promise.all([
+      client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "getRound", args: [id] }),
+      client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "participantCount" }),
+    ]);
+    return {
+      id,
+      merkleRoot: r.merkleRoot,
+      deadline: r.deadline,
+      priceCapBucket: r.priceCapBucket,
+      winningBucket: r.winningBucket,
+      state: r.state,
+      joins: r.joins,
+      participantCount: pc,
+      readAt: Date.now(),
+    };
+  }, deps);
 }
 
-export async function readAccount(account: Address): Promise<{ balance: bigint; joined: boolean }> {
-  const [balance, joined] = await Promise.all([
-    publicClient.getBalance({ address: account }),
-    publicClient.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "hasEverJoined", args: [account] }),
-  ]);
-  return { balance, joined };
+export function readAccount(account: Address): Promise<{ balance: bigint; joined: boolean }> {
+  return readChain(async (client) => {
+    const [balance, joined] = await Promise.all([
+      client.getBalance({ address: account }),
+      client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "hasEverJoined", args: [account] }),
+    ]);
+    return { balance, joined };
+  });
 }
 
 const observerAbi = parseAbi(["function observerCount() view returns (uint256)"]);
 
 /** Reads the payout token from ExitFair.cUSDC(), then its live observerCount(). Throws if either read fails. */
-export async function readObservers(): Promise<{ token: Address; count: bigint }> {
-  const token = await publicClient.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "cUSDC" });
-  const count = await publicClient.readContract({ address: token, abi: observerAbi, functionName: "observerCount" });
-  return { token, count };
+export function readObservers(): Promise<{ token: Address; count: bigint }> {
+  return readChain(async (client) => {
+    const token = await client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "cUSDC" });
+    const count = await client.readContract({ address: token, abi: observerAbi, functionName: "observerCount" });
+    return { token, count };
+  });
 }
 
 export type CapsuleHandles = { minBucket: Hex; remainingClaim: Hex; lastPayout: Hex };
 
-export async function readCapsuleHandles(account: Address): Promise<CapsuleHandles> {
-  const [minBucket, remainingClaim, lastPayout] = await Promise.all([
-    publicClient.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "minBucketOf", args: [account] }),
-    publicClient.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "remainingClaimOf", args: [account] }),
-    publicClient.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "lastPayoutOf", args: [account] }),
-  ]);
-  return { minBucket, remainingClaim, lastPayout };
+export function readCapsuleHandles(account: Address): Promise<CapsuleHandles> {
+  return readChain(async (client) => {
+    const [minBucket, remainingClaim, lastPayout] = await Promise.all([
+      client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "minBucketOf", args: [account] }),
+      client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "remainingClaimOf", args: [account] }),
+      client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "lastPayoutOf", args: [account] }),
+    ]);
+    return { minBucket, remainingClaim, lastPayout };
+  });
 }
 
 export const isZeroHandle = (h: Hex) => BigInt(h) === 0n;
@@ -95,19 +104,19 @@ export async function sendJoinTx(
 ): Promise<Hex> {
   const a = [args.claim, args.proof, args.handle, args.inputProof] as const;
   onPhase("simulating");
-  const { request } = await publicClient.simulateContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "join", args: a, account });
-  const gas = await publicClient.estimateContractGas({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "join", args: a, account });
+  const { request } = await readChain((c) => c.simulateContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "join", args: a, account }));
+  const gas = await readChain((c) => c.estimateContractGas({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "join", args: a, account }));
   onPhase("wallet");
   const wallet = createWalletClient({ account, chain: bscTestnet, transport: custom(eth) });
   return wallet.writeContract({ ...request, gas: (gas * 13n) / 10n });
 }
 
-/** RPC side of watchPendingJoin(): public BSC testnet RPC first, the wallet's own RPC as a fallback for the nonce. */
-export function pendingWatchDeps(eth: EIP1193Provider | null): WatchDeps {
+/** RPC side of watchPendingJoin(): public BSC testnet RPCs first (lib/rpc.ts), the wallet's own RPC as a fallback for the nonce. */
+export function pendingWatchDeps(eth: EIP1193Provider | null, deps?: Partial<ReadDeps>): WatchDeps {
   return {
     async getReceipt(hash) {
       try {
-        const r = await publicClient.getTransactionReceipt({ hash });
+        const r = await readChain((c) => c.getTransactionReceipt({ hash }), deps);
         return { status: r.status, blockNumber: r.blockNumber, gasUsed: r.gasUsed };
       } catch (e) {
         if (e instanceof TransactionReceiptNotFoundError) return null;
@@ -116,7 +125,7 @@ export function pendingWatchDeps(eth: EIP1193Provider | null): WatchDeps {
     },
     async getTxNonce(hash) {
       try {
-        return (await publicClient.getTransaction({ hash })).nonce;
+        return (await readChain((c) => c.getTransaction({ hash }), deps)).nonce;
       } catch (e) {
         if (!(e instanceof TransactionNotFoundError)) throw e;
       }
@@ -129,10 +138,10 @@ export function pendingWatchDeps(eth: EIP1193Provider | null): WatchDeps {
       }
     },
     async getMinedNonce(wallet) {
-      return publicClient.getTransactionCount({ address: wallet as Address, blockTag: "latest" });
+      return readChain((c) => c.getTransactionCount({ address: wallet as Address, blockTag: "latest" }), deps);
     },
     async getHasEverJoined(wallet) {
-      return publicClient.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "hasEverJoined", args: [wallet as Address] });
+      return readChain((c) => c.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "hasEverJoined", args: [wallet as Address] }), deps);
     },
   };
 }

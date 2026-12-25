@@ -55,7 +55,7 @@ export type PendingNote = { reason: "timeout" | "rpc"; detail?: string };
 export function useJoinFlow() {
   const wallet = useWallet();
   const { account, rightChain, joined, balance } = wallet;
-  const { round, error: roundErr, now, reload: reloadRound } = useRound();
+  const { round, error: roundErr, loading: roundLoading, slow: roundSlow, now, reload: reloadRound } = useRound();
   const idle = useIdle();
 
   // --- SDK (loaded in the browser once the page is idle)
@@ -370,6 +370,9 @@ export function useJoinFlow() {
     wallet,
     round,
     roundErr,
+    roundLoading,
+    /** Still loading the round after 5 s (shows the backup-connection notice). */
+    roundSlow,
     reloadRound,
     sdkStatus,
     retrySdk: () => {
