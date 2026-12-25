@@ -1,0 +1,104 @@
+2026-12-25T19:27:42.922Z fund 0xf653f189B94F1751C8FcB0BC9a656A32f9557326 tBNB 0.223394287
+2026-12-25T19:27:47.297Z DEPLOYED 0x5B5FcA6321234E7c206Da9Cf83d0FA8A41309Fe7
+2026-12-25T19:27:51.672Z USDC.mint 0x00bd39bfbfbf9ea1822696bad3aaefbe415402a264162a884d6c2851e9d6b903 gas 52575
+2026-12-25T19:27:56.003Z USDC.approve 0xbcb9c1ebd8fafa58511429cb6d74f4ac84cb3ce67a797edf2a84cac8f765e303 gas 46892
+2026-12-25T19:28:00.439Z tBNB top-up victim_chi 0x3dcd41ef3cf644f8db09ad85844949b2bde4759c77bc996baf0e6305a8a5a729 gas 21000
+2026-12-25T19:28:04.858Z tBNB top-up victim_eli 0x097ba6cb4558534ff6bd8a55763a71baa2bffe5969e9cd0161448c6642ccdb71 gas 21000
+2026-12-25T19:28:05.154Z token state after deploy, before Round 1 {"when":"after deploy, before Round 1","at":"2026-12-25T19:28:04.861Z","block":150591023,"observerCount":"0","observers":[],"paused":false,"rate":"1","isBlocked":{"ExitFair":false,"victim_ada":false,"victim_ben":false,"victim_chi":false,"victim_dee":false,"victim_eli":false}}
+2026-12-25T19:28:09.452Z openRound(round1, budget 700000000) 0x35ef30d613516e141005b70f4dc6c4aaaeb6e4e2101745b8e4e9bbebe2ebfab7 gas 774371
+2026-12-25T19:28:20.260Z join victim_ada (bucket 2) 0x61e9bc3c2d36c1c66af1ac9a1d35a9dc1f981f65b15ee635bbb5ef8dc22cb957 gas 1320526
+2026-12-25T19:28:28.864Z join victim_ben (bucket 4) 0x1a87f50ada5cd5ccb05abd9aebfedf9d48d1a92ac6eac8481352a6871fa3cbac gas 1300292
+2026-12-25T19:28:37.502Z join victim_chi (bucket 8) 0x98e7cca079e0ed193e90ac27019f1df7ca9691ffc67d8ed5f02e2d43ae956b00 gas 1300328
+2026-12-25T19:28:46.157Z join victim_dee (bucket 0) 0x7bcfb006c197b70d43fc5c337ca6f97aaeb3d208d3b970d39f125714ec7f3abe gas 1300306
+2026-12-25T19:28:54.880Z join victim_eli (bucket 6) 0xbb58b847f2f8254667f2873a9323277a0f8566d4ea9a434d9a09718c7f05bd58 gas 1298694
+2026-12-25T19:28:54.907Z waiting for deadline: 850s left
+2026-12-25T19:29:55.018Z waiting for deadline: 790s left
+2026-12-25T19:30:55.120Z waiting for deadline: 730s left
+2026-12-25T19:31:55.194Z waiting for deadline: 670s left
+2026-12-25T19:32:55.303Z waiting for deadline: 609s left
+2026-12-25T19:33:55.361Z waiting for deadline: 549s left
+2026-12-25T19:34:55.471Z waiting for deadline: 489s left
+2026-12-25T19:35:55.534Z waiting for deadline: 429s left
+2026-12-25T19:36:55.636Z waiting for deadline: 369s left
+2026-12-25T19:37:55.713Z waiting for deadline: 309s left
+2026-12-25T19:38:55.788Z waiting for deadline: 249s left
+2026-12-25T19:39:55.898Z waiting for deadline: 189s left
+2026-12-25T19:40:55.990Z waiting for deadline: 129s left
+2026-12-25T19:41:56.104Z waiting for deadline: 69s left
+2026-12-25T19:42:56.202Z waiting for deadline: 9s left
+2026-12-25T19:43:09.553Z closeRound(round1) 0x2e1845b02b0c019b55643a8bce91c67ec746c6f6b3c33a0f83a95fdcde9484f8 gas 729158
+2026-12-25T19:43:25.839Z finalizePrice(round1, 4) 0xffbcfef082ee5bdfb9ecc8bfbeb44f1aa525728e851d1d25fc75d5a7c453a5ee gas 374485
+2026-12-25T19:43:25.839Z round1: Round price bucket 4 (20c). Sales volume is private.
+2026-12-25T19:43:26.241Z pre-settle token controls {"paused":false,"exitFairBlocked":false,"victimsBlocked":{"victim_ada":false,"victim_ben":false,"victim_chi":false,"victim_dee":false,"victim_eli":false}}
+2026-12-25T19:43:30.572Z settleBatch(10) round1 0x312c50051167e8de8cf7a626ffa99a2e80fe5ac40c7b9db597e2fcd1a00f7796 gas 3282920
+2026-12-25T19:44:10.187Z rebuildBatch(8) round1 0xd4fcf70e8042af5b4d64193b94a1217ea2eedbcecc6556adc97d771db0271f57 gas 3717433
+2026-12-25T19:44:14.511Z openRound(round2, budget 300000000) 0x3929bc2aa504b4089e02e334edb24aabe751f3e420c334022fc433544b9dac0b gas 493755
+2026-12-25T19:44:14.647Z waiting for deadline: 116s left
+2026-12-25T19:45:14.719Z waiting for deadline: 56s left
+2026-12-25T19:46:15.162Z closeRound(round2) 0x693ea045fb05eff752cd36b7ff0601efcc1a40ff586a0d7d2cbb6540850104da gas 729158
+2026-12-25T19:46:28.645Z finalizePrice(round2, 7) 0x5f06d6c075bdf3526ed900360daa4493d5375264c287df6fec76683fac28eecd gas 374485
+2026-12-25T19:46:28.646Z round2: Round price bucket 7 (35c). Sales volume is private.
+2026-12-25T19:46:28.893Z pre-settle token controls {"paused":false,"exitFairBlocked":false,"victimsBlocked":{"victim_ada":false,"victim_ben":false,"victim_chi":false,"victim_dee":false,"victim_eli":false}}
+2026-12-25T19:46:33.236Z settleBatch(10) round2 0x77346ae649376c5d174571ccb414a403407d5de24f77e42d5749125f5e155d8c gas 3070415
+2026-12-25T19:47:21.628Z Ada (Round 1 exiter) Round 2 lastPayout user-decrypted = 0 (expected 0)
+2026-12-25T19:47:22.043Z token state after Round 2 settle {"when":"after Round 2 settle","at":"2026-12-25T19:47:21.722Z","block":150593590,"observerCount":"0","observers":[],"paused":false,"rate":"1","isBlocked":{"ExitFair":false,"victim_ada":false,"victim_ben":false,"victim_chi":false,"victim_dee":false,"victim_eli":false}}
+2026-12-25T19:47:22.162Z PASS round1 finalizePrice clear winner expected 4 actual 4
+2026-12-25T19:47:22.162Z PASS round1 on-chain winningBucket expected 4 actual 4
+2026-12-25T19:47:22.162Z PASS round1 roundState expected Settled actual Settled
+2026-12-25T19:47:22.162Z PASS round1 lastPayout victim_ada expected 400000000 actual 400000000
+2026-12-25T19:47:22.162Z PASS round1 cUSDC balance delta victim_ada expected 400000000 actual 400000000
+2026-12-25T19:47:22.162Z PASS round1 lastPayout victim_ben expected 200000000 actual 200000000
+2026-12-25T19:47:22.162Z PASS round1 cUSDC balance delta victim_ben expected 200000000 actual 200000000
+2026-12-25T19:47:22.162Z PASS round1 lastPayout victim_chi expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS round1 cUSDC balance delta victim_chi expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS round1 lastPayout victim_dee expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS round1 cUSDC balance delta victim_dee expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS round1 lastPayout victim_eli expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS round1 cUSDC balance delta victim_eli expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS round2 finalizePrice clear winner expected 7 actual 7
+2026-12-25T19:47:22.162Z PASS round2 on-chain winningBucket expected 7 actual 7
+2026-12-25T19:47:22.162Z PASS round2 roundState expected Settled actual Settled
+2026-12-25T19:47:22.162Z PASS round2 lastPayout victim_ada expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS round2 cUSDC balance delta victim_ada expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS round2 lastPayout victim_ben expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS round2 cUSDC balance delta victim_ben expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS round2 lastPayout victim_chi expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS round2 cUSDC balance delta victim_chi expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS round2 lastPayout victim_dee expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS round2 cUSDC balance delta victim_dee expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS round2 lastPayout victim_eli expected 350000000 actual 350000000
+2026-12-25T19:47:22.162Z PASS round2 cUSDC balance delta victim_eli expected 350000000 actual 350000000
+2026-12-25T19:47:22.162Z PASS final remainingClaim victim_ada expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS final remainingClaim victim_ben expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS final remainingClaim victim_chi expected 30000000 actual 30000000
+2026-12-25T19:47:22.162Z PASS final remainingClaim victim_dee expected 20000000 actual 20000000
+2026-12-25T19:47:22.162Z PASS final remainingClaim victim_eli expected 0 actual 0
+2026-12-25T19:47:22.162Z PASS round1 logs victim_ben vs victim_chi: identical topic0 sequence expected true actual true
+2026-12-25T19:47:22.162Z PASS round1 logs victim_ben vs victim_chi: identical log counts per contract expected true actual true
+2026-12-25T19:47:22.162Z PASS round1 logs victim_ben vs victim_dee: identical topic0 sequence expected true actual true
+2026-12-25T19:47:22.162Z PASS round1 logs victim_ben vs victim_dee: identical log counts per contract expected true actual true
+2026-12-25T19:47:22.162Z PASS round1 logs victim_ada vs victim_chi: identical topic0 sequence expected true actual true
+2026-12-25T19:47:22.162Z PASS round1 logs victim_ada vs victim_chi: identical log counts per contract expected true actual true
+2026-12-25T19:47:22.162Z PASS round2 logs victim_eli vs victim_chi: identical topic0 sequence expected true actual true
+2026-12-25T19:47:22.162Z PASS round2 logs victim_eli vs victim_chi: identical log counts per contract expected true actual true
+2026-12-25T19:47:22.162Z PASS round2 logs victim_ben vs victim_chi: identical topic0 sequence expected true actual true
+2026-12-25T19:47:22.162Z PASS round2 logs victim_ben vs victim_chi: identical log counts per contract expected true actual true
+2026-12-25T19:47:22.162Z PASS round2 logs victim_ada vs victim_eli: identical topic0 sequence expected true actual true
+2026-12-25T19:47:22.162Z PASS round2 logs victim_ada vs victim_eli: identical log counts per contract expected true actual true
+2026-12-25T19:47:22.162Z PASS token start: paused expected false actual false
+2026-12-25T19:47:22.163Z PASS token start: isBlocked(ExitFair) expected false actual false
+2026-12-25T19:47:22.163Z PASS token start: isBlocked(victim_ada) expected false actual false
+2026-12-25T19:47:22.163Z PASS token start: isBlocked(victim_ben) expected false actual false
+2026-12-25T19:47:22.163Z PASS token start: isBlocked(victim_chi) expected false actual false
+2026-12-25T19:47:22.163Z PASS token start: isBlocked(victim_dee) expected false actual false
+2026-12-25T19:47:22.163Z PASS token start: isBlocked(victim_eli) expected false actual false
+2026-12-25T19:47:22.163Z PASS token end: paused expected false actual false
+2026-12-25T19:47:22.163Z PASS token end: isBlocked(ExitFair) expected false actual false
+2026-12-25T19:47:22.163Z PASS token end: isBlocked(victim_ada) expected false actual false
+2026-12-25T19:47:22.163Z PASS token end: isBlocked(victim_ben) expected false actual false
+2026-12-25T19:47:22.163Z PASS token end: isBlocked(victim_chi) expected false actual false
+2026-12-25T19:47:22.163Z PASS token end: isBlocked(victim_dee) expected false actual false
+2026-12-25T19:47:22.163Z PASS token end: isBlocked(victim_eli) expected false actual false
+2026-12-25T19:47:22.164Z wrote /workspace/exitfair/reports/bsc-testnet-step2.json /workspace/exitfair/reports/bsc-testnet-step2.md
+2026-12-25T19:47:22.164Z ALL 57 ASSERTIONS PASSED
+EXIT 0

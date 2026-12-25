@@ -21,9 +21,14 @@ shared (uniform) price**. No victim has to reveal their minimum acceptable price
 
 - **Step 1 (live on BSC Testnet 97):** an early `openRound` + encrypted `join()` spike. Deployed, joined from 3
   wallets, verified on Sourcify (see `reports/bsc-testnet-step1.md`). Superseded by the Step 2 contract below.
-- **Step 2 (Foundry only, NOT deployed yet):** the full round lifecycle in `src/ExitFair.sol`. 94 Foundry tests
-  pass against fhevm-forge's cleartext stack (`reports/forge-test-step2.txt`). A live end-to-end script exists
-  (`scripts/live-join/live-step2.mjs`) but has not been run.
+- **Step 2 (live on BSC Testnet 97):** the full round lifecycle in `src/ExitFair.sol` (source unchanged since
+  `cc8d368`). 94 Foundry tests pass against fhevm-forge's cleartext stack (`reports/forge-test-step2.txt`).
+  - Contract: [`0x5B5FcA6321234E7c206Da9Cf83d0FA8A41309Fe7`](https://testnet.bscscan.com/address/0x5B5FcA6321234E7c206Da9Cf83d0FA8A41309Fe7),
+    source verified on Sourcify (exact match): https://repo.sourcify.dev/97/0x5B5FcA6321234E7c206Da9Cf83d0FA8A41309Fe7
+  - Live run (`scripts/live-join/live-step2.mjs`): 5 victim wallets, Round 1 (700 USDC budget, round price bucket 4 = 20c:
+    Ada 400 USDC, Ben 200 USDC, Chi/Dee/Eli 0) and Round 2 (+300 USDC, round price bucket 7 = 35c: Eli 350 USDC, Ada/Ben
+    as past exiters an encrypted 0). Final claims: Ada/Ben/Eli 0, Chi and Dee unchanged. Exiter and holder settle logs
+    identical. All 57 scripted assertions passed; full results and real gas per call in `reports/bsc-testnet-step2.md`.
 
 ## The contract (Step 2)
 
@@ -170,7 +175,7 @@ The script reads `PRIVATE_KEY` with `vm.envUint`, and optionally `FUND_ADDRESS` 
 deployer). No keys are hard-coded anywhere.
 
 The end-to-end live run (deploy, budget, 5 joins, close, finalize, settle, rebuild, Round 2) is
-`scripts/live-join/live-step2.mjs`; it refuses to run unless `LIVE_CONFIRM=1` is set. See the header of the
+`scripts/live-join/live-step2.mjs` (run live on Dec 25, 2026, see `reports/bsc-testnet-step2.md`); it refuses to run unless `LIVE_CONFIRM=1` is set and exits non-zero unless every expected payout, claim and log comparison matches. See the header of the
 script for the environment variables.
 
 ## License

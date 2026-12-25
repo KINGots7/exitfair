@@ -1,4 +1,4 @@
-// ExitFair Step 2 - end-to-end live run on BSC Testnet (97). WRITTEN, NOT RUN.
+// ExitFair Step 2 - end-to-end live run on BSC Testnet (97). Exits non-zero unless every expected result matches.
 //
 // Refuses to do anything unless LIVE_CONFIRM=1 is set. Resumable: progress is kept in STATE_FILE.
 //
@@ -78,6 +78,7 @@ const INPUT_VERIFIER = "0xDd378841F0125656b97818d9d371e1027Df4c424";
 const ADDED_BUDGET = BigInt(env("ADDED_BUDGET", "700000000"));
 const ADDED_BUDGET_R2 = BigInt(env("ADDED_BUDGET_R2", "300000000"));
 const JOIN_WINDOW = BigInt(env("JOIN_WINDOW_SECONDS", "900"));
+const JOIN_WINDOW_R2 = BigInt(env("JOIN_WINDOW_R2_SECONDS", "120")); // Round 2 has no new joins
 const SETTLE_BATCH = BigInt(env("SETTLE_BATCH", "10"));
 const REBUILD_BATCH = BigInt(env("REBUILD_BATCH", "8"));
 const VICTIM_MIN_BNB = ethers.parseEther(env("VICTIM_MIN_BNB", "0.01"));
@@ -152,16 +153,37 @@ const usdcAbi = [
   "function approve(address,uint256) returns (bool)",
   "function mint(address,uint256)",
 ];
-const controlsAbi = ["function paused() view returns (bool)", "function isBlocked(address) view returns (bool)"];
+const controlsAbi = [
+  "function paused() view returns (bool)",
+  "function isBlocked(address) view returns (bool)",
+  "function observerCount() view returns (uint256)",
+  "function observers() view returns (address[])",
+  "function rate() view returns (uint256)",
+  "function confidentialBalanceOf(address) view returns (bytes32)",
+];
 const cusdcCtl = new ethers.Contract(CUSDC, controlsAbi, provider);
 const usdc = new ethers.Contract(USDC, usdcAbi, fund);
 
 async function send(label, fn, est) {
   const opts = { ...TX };
-  if (est) opts.gasLimit = ((await est()) * 13n) / 10n;
-  const tx = await fn(opts);
-  const rc = await tx.wait();
-  if (rc.status !== 1) throw new Error(`${label} reverted: ${tx.hash}`);
+  let tx;
+  let rc;
+  try {
+    if (est) opts.gasLimit = ((await est()) * 13n) / 10n;
+    tx = await fn(opts);
+    rc = await tx.wait();
+  } catch (e) {
+    st.failedAttempts = st.failedAttempts || [];
+    st.failedAttempts.push({ label, at: new Date().toISOString(), tx: tx?.hash || e.receipt?.hash || null, error: String(e.shortMessage || e.message).slice(0, 500) });
+    save();
+    throw e;
+  }
+  if (rc.status !== 1) {
+    st.failedAttempts = st.failedAttempts || [];
+    st.failedAttempts.push({ label, at: new Date().toISOString(), tx: tx.hash, error: "status 0", gasUsed: rc.gasUsed.toString() });
+    save();
+    throw new Error(`${label} reverted: ${tx.hash}`);
+  }
   log(label, tx.hash, "gas", rc.gasUsed.toString());
   return { tx: tx.hash, block: rc.blockNumber, gasUsed: rc.gasUsed.toString() };
 }
@@ -287,10 +309,10 @@ save();
 const STATES = ["None", "Open", "Closed", "Settling", "Settled", "Cancelled"];
 const roundState = async (r) => STATES[Number(await ef.roundState(r))];
 
-async function openRound(key, budget) {
+async function openRound(key, budget, window = JOIN_WINDOW) {
   if (st[key]?.open) return;
   const blk = await provider.getBlock("latest");
-  const deadline = BigInt(blk.timestamp) + JOIN_WINDOW;
+  const deadline = BigInt(blk.timestamp) + window;
   const r = await send(
     `openRound(${key}, budget ${budget})`,
     (o) => ef.openRound(tree.root, PRICE_CAP, deadline, budget, o),
@@ -325,6 +347,18 @@ async function closeAndFinalize(key) {
     save();
   }
   log(`${key}: Round price bucket ${R.finalize.winner} (${Number(R.finalize.winner) * 5}c). Sales volume is private.`);
+}
+
+async function tokenState(when) {
+  const out = { when, at: new Date().toISOString(), block: await provider.getBlockNumber() };
+  out.observerCount = (await cusdcCtl.observerCount()).toString();
+  try { out.observers = [...(await cusdcCtl.observers())]; } catch (e) { out.observers = "call failed: " + (e.shortMessage || e.message); }
+  out.paused = await cusdcCtl.paused();
+  out.rate = (await cusdcCtl.rate()).toString();
+  out.isBlocked = { ExitFair: await cusdcCtl.isBlocked(C) };
+  for (const v of VICTIMS) out.isBlocked[v.name] = await cusdcCtl.isBlocked(v.address);
+  log("token state", when, JSON.stringify(out));
+  return out;
 }
 
 async function preSettleChecks() {
@@ -403,9 +437,17 @@ function compare(segs, a, b) {
   // The first segment of a tx also carries the batch's shared FHE.asEuint64(0) prefix; compare its tail.
   const sa = A.firstInTx && !B.firstInTx ? A.seq.slice(A.seq.length - B.seq.length) : A.seq;
   const sb = B.firstInTx && !A.firstInTx ? B.seq.slice(B.seq.length - A.seq.length) : B.seq;
+  const cnt = (seq) => seq.reduce((m, x) => ((m[x.split(":")[0]] = (m[x.split(":")[0]] || 0) + 1), m), {});
+  const ca = cnt(sa);
+  const cb = cnt(sb);
   return {
     a,
     b,
+    comparedLogsA: sa.length,
+    comparedLogsB: sb.length,
+    comparedCountsA: ca,
+    comparedCountsB: cb,
+    identicalCounts: sa.length === sb.length && JSON.stringify(ca) === JSON.stringify(cb),
     countsA: A.counts,
     countsB: B.counts,
     totalA: A.total,
@@ -414,17 +456,37 @@ function compare(segs, a, b) {
   };
 }
 
-async function userDecrypt(v, handle) {
+async function userDecrypt(v, handle, contractAddress = C) {
   if (BigInt(handle) === 0n) return "unset";
   const sdk = sdkFor(v.wallet);
-  const out = await sdk.decryption.decryptValues([{ encryptedValue: handle, contractAddress: C }]);
-  return BigInt(out[handle] ?? Object.values(out)[0]).toString();
+  for (let attempt = 1; ; ++attempt) {
+    try {
+      const out = await sdk.decryption.decryptValues([{ encryptedValue: handle, contractAddress }]);
+      return BigInt(out[handle] ?? Object.values(out)[0]).toString();
+    } catch (e) {
+      if (attempt >= 4) throw e;
+      log("user decrypt retry", v.name, attempt, e.shortMessage || e.message);
+      await sleep(10000 * attempt);
+    }
+  }
+}
+
+// Victim-decrypted cUSDC balance (an unset balance handle means 0).
+async function cusdcBalances() {
+  const out = {};
+  for (const v of VICTIMS) {
+    const h = await cusdcCtl.confidentialBalanceOf(v.address);
+    out[v.name] = BigInt(h) === 0n ? "0" : await userDecrypt(v, h, CUSDC);
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------------------------------------
 // 4. Round 1
 // ------------------------------------------------------------------------------------------------
 
+st.tokenStateStart = st.tokenStateStart || (await tokenState("after deploy, before Round 1"));
+save();
 await openRound("round1", ADDED_BUDGET);
 st.joins = st.joins || {};
 for (const v of VICTIMS) {
@@ -450,7 +512,15 @@ for (const v of VICTIMS) {
   save();
 }
 await closeAndFinalize("round1");
+if (!st.round1.balancesBefore) {
+  st.round1.balancesBefore = await cusdcBalances();
+  save();
+}
 await settleAll("round1");
+if (!st.round1.balancesAfter) {
+  st.round1.balancesAfter = await cusdcBalances();
+  save();
+}
 st.round1.lastPayout = {};
 for (const v of VICTIMS) st.round1.lastPayout[v.name] = await userDecrypt(v, await ef.lastPayoutOf(v.address));
 save();
@@ -460,9 +530,17 @@ await rebuildAll("round1");
 // 5. Round 2
 // ------------------------------------------------------------------------------------------------
 
-await openRound("round2", ADDED_BUDGET_R2);
+await openRound("round2", ADDED_BUDGET_R2, JOIN_WINDOW_R2);
 await closeAndFinalize("round2");
+if (!st.round2.balancesBefore) {
+  st.round2.balancesBefore = st.round1.balancesAfter;
+  save();
+}
 await settleAll("round2");
+if (!st.round2.balancesAfter) {
+  st.round2.balancesAfter = await cusdcBalances();
+  save();
+}
 st.round2.lastPayout = {};
 for (const v of VICTIMS) st.round2.lastPayout[v.name] = await userDecrypt(v, await ef.lastPayoutOf(v.address));
 st.round2.remainingClaim = {};
@@ -486,6 +564,51 @@ st.segments = { round1: seg1, round2: seg2 };
 save();
 
 // ------------------------------------------------------------------------------------------------
+// 6b. Final token state + hard assertions (script exits non-zero unless EVERY check passes)
+// ------------------------------------------------------------------------------------------------
+
+st.tokenStateEnd = await tokenState("after Round 2 settle");
+save();
+
+const EXPECT = {
+  round1: { bucket: "4", payout: { victim_ada: "400000000", victim_ben: "200000000", victim_chi: "0", victim_dee: "0", victim_eli: "0" } },
+  round2: { bucket: "7", payout: { victim_ada: "0", victim_ben: "0", victim_chi: "0", victim_dee: "0", victim_eli: "350000000" } },
+  remainingClaim: { victim_ada: "0", victim_ben: "0", victim_chi: "30000000", victim_dee: "20000000", victim_eli: "0" },
+};
+const assertions = [];
+const check = (name, actual, expected) => {
+  const pass = String(actual) === String(expected);
+  assertions.push({ name, expected: String(expected), actual: String(actual), pass });
+};
+for (const key of ["round1", "round2"]) {
+  const rid = BigInt(st[key].roundId);
+  check(`${key} finalizePrice clear winner`, st[key].finalize.winner, EXPECT[key].bucket);
+  check(`${key} on-chain winningBucket`, (await ef.winningBucket(rid)).toString(), EXPECT[key].bucket);
+  check(`${key} roundState`, await roundState(rid), "Settled");
+  for (const v of VICTIMS) {
+    check(`${key} lastPayout ${v.name}`, st[key].lastPayout[v.name], EXPECT[key].payout[v.name]);
+    const before = BigInt(st[key].balancesBefore[v.name]);
+    const after = BigInt(st[key].balancesAfter[v.name]);
+    check(`${key} cUSDC balance delta ${v.name}`, (after - before).toString(), EXPECT[key].payout[v.name]);
+  }
+}
+for (const v of VICTIMS) check(`final remainingClaim ${v.name}`, st.round2.remainingClaim[v.name], EXPECT.remainingClaim[v.name]);
+for (const [rk, list] of Object.entries(st.logCompare)) {
+  for (const c of list) {
+    check(`${rk} logs ${c.a} vs ${c.b}: identical topic0 sequence`, c.identicalTopic0Sequence, true);
+    check(`${rk} logs ${c.a} vs ${c.b}: identical log counts per contract`, c.identicalCounts, true);
+  }
+}
+for (const [when, ts] of [["start", st.tokenStateStart], ["end", st.tokenStateEnd]]) {
+  check(`token ${when}: paused`, ts.paused, false);
+  for (const [k, b] of Object.entries(ts.isBlocked)) check(`token ${when}: isBlocked(${k})`, b, false);
+}
+const failed = assertions.filter((x) => !x.pass);
+st.assertions = { total: assertions.length, failed: failed.length, list: assertions };
+save();
+for (const x of assertions) log(x.pass ? "PASS" : "FAIL", x.name, "expected", x.expected, "actual", x.actual);
+
+// ------------------------------------------------------------------------------------------------
 // 7. Reports
 // ------------------------------------------------------------------------------------------------
 
@@ -505,8 +628,12 @@ const report = {
   round2: st.round2,
   logCompare: st.logCompare,
   segments: st.segments,
+  tokenStateStart: st.tokenStateStart,
+  tokenStateEnd: st.tokenStateEnd,
+  failedAttempts: st.failedAttempts || [],
+  assertions: st.assertions,
 };
-fs.writeFileSync(REPORT_JSON, JSON.stringify(report, null, 2));
+fs.writeFileSync(REPORT_JSON, JSON.stringify(report, (_, v) => (typeof v === "bigint" ? v.toString() : v), 2));
 
 const md = [];
 md.push("# ExitFair Step 2 - BSC Testnet (97) live run", "");
@@ -539,6 +666,44 @@ for (const [rk, list] of Object.entries(st.logCompare)) {
     md.push(`| ${rk} | ${c.a} | ${c.b} | ${c.totalA} | ${c.totalB} | \`${JSON.stringify(c.countsA)}\` | \`${JSON.stringify(c.countsB)}\` | ${c.identicalTopic0Sequence} |`);
   }
 }
+md.push("", "## Live cUSDCMock token state", "", "| when | block | observerCount | observers | paused | rate | " + ["ExitFair", ...VICTIMS.map((v) => v.name)].map((n) => `isBlocked(${n})`).join(" | ") + " |");
+md.push("|" + "---|".repeat(6 + 1 + VICTIMS.length));
+for (const ts of [st.tokenStateStart, st.tokenStateEnd]) {
+  md.push(`| ${ts.when} | ${ts.block} | ${ts.observerCount} | ${JSON.stringify(ts.observers)} | ${ts.paused} | ${ts.rate} | ` + ["ExitFair", ...VICTIMS.map((v) => v.name)].map((n) => ts.isBlocked[n]).join(" | ") + " |");
+}
+md.push("", "## cUSDC balance deltas (victim user-decrypted)", "", "| victim | R1 before | R1 after | R1 delta | R2 after | R2 delta |", "|---|---|---|---|---|---|");
+for (const v of VICTIMS) {
+  const b1 = BigInt(st.round1.balancesBefore[v.name]), a1 = BigInt(st.round1.balancesAfter[v.name]), a2 = BigInt(st.round2.balancesAfter[v.name]);
+  md.push(`| ${v.name} | ${b1} | ${a1} | ${a1 - b1} | ${a2} | ${a2 - a1} |`);
+}
+md.push("", "## Final remainingClaim (victim user-decrypted)", "", "| victim | remainingClaim |", "|---|---|");
+for (const v of VICTIMS) md.push(`| ${v.name} | ${st.round2.remainingClaim[v.name]} |`);
+md.push("", "## Real gas for every transaction", "", "| step | tx | gas used |", "|---|---|---|");
+const gasRows = [];
+if (st.deploy) gasRows.push(["deploy ExitFair", st.deploy]);
+if (st.mint) gasRows.push(["USDC.mint", st.mint]);
+if (st.approve) gasRows.push(["USDC.approve", st.approve]);
+for (const [n, t] of Object.entries(st.topups || {})) gasRows.push([`tBNB top-up ${n}`, t]);
+gasRows.push(["Round 1 openRound", st.round1.open]);
+for (const v of VICTIMS) gasRows.push([`join ${v.name}`, st.joins[v.name]]);
+gasRows.push(["Round 1 closeRound", st.round1.close], ["Round 1 finalizePrice", st.round1.finalize]);
+st.round1.settle.forEach((t, i) => gasRows.push([`Round 1 settleBatch #${i + 1}`, t]));
+(st.round1.rebuild || []).forEach((t, i) => gasRows.push([`Round 1 rebuildBatch #${i + 1}`, t]));
+gasRows.push(["Round 2 openRound", st.round2.open], ["Round 2 closeRound", st.round2.close], ["Round 2 finalizePrice", st.round2.finalize]);
+st.round2.settle.forEach((t, i) => gasRows.push([`Round 2 settleBatch #${i + 1}`, t]));
+for (const [n, t] of gasRows) md.push(`| ${n} | [\`${t.tx.slice(0, 10)}…\`](https://testnet.bscscan.com/tx/${t.tx}) | ${t.gasUsed} |`);
+if ((st.failedAttempts || []).length) {
+  md.push("", "## Failed attempts (kept, not hidden)", "");
+  for (const f of st.failedAttempts) md.push(`- ${f.at} ${f.label}: ${f.error}${f.tx ? ` (tx \`${f.tx}\`)` : ""}`);
+}
+md.push("", `## Assertions: ${assertions.length - failed.length}/${assertions.length} passed`, "", "| check | expected | actual | result |", "|---|---|---|---|");
+for (const x of assertions) md.push(`| ${x.name} | ${x.expected} | ${x.actual} | ${x.pass ? "PASS" : "**FAIL**"} |`);
 fs.writeFileSync(REPORT_MD, md.join("\n") + "\n");
 log("wrote", REPORT_JSON, REPORT_MD);
+if (failed.length) {
+  console.error(`ASSERTIONS FAILED: ${failed.length}/${assertions.length}`);
+  for (const x of failed) console.error("FAIL", x.name, "expected", x.expected, "actual", x.actual);
+  process.exit(1);
+}
+log(`ALL ${assertions.length} ASSERTIONS PASSED`);
 process.exit(0);

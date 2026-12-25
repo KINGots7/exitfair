@@ -1,0 +1,1303 @@
+{
+  "chainId": 97,
+  "rpc": "https://bsc-testnet-rpc.publicnode.com",
+  "generatedAt": "2026-12-25T19:47:22.163Z",
+  "exitFair": "0x5B5FcA6321234E7c206Da9Cf83d0FA8A41309Fe7",
+  "cUSDC": "0xbD875FBC6048461f703691793049Da082CeF9e78",
+  "usdc": "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC",
+  "fund": "0xf653f189B94F1751C8FcB0BC9a656A32f9557326",
+  "deploy": {
+    "tx": "0xf39738468223ddfcd8b8d6d6611ee92050012c84a7fc26ded9848f971979cf4e",
+    "block": 150590977,
+    "gasUsed": "4643005"
+  },
+  "merkle": {
+    "root": "0x4bb0ce85a650aeeebbd33807e1dd9193670f7828d92af91f8c630b9318778f1e",
+    "leaves": {
+      "victim_ada": {
+        "address": "0xA759141898789Ff43fb73937beA9356b9F60f62D",
+        "claimSize": "20000000",
+        "leaf": "0x6fd382dd5ac0b7897ac82297f663e5da9ee6595d6f0449b315211a1989a6a512",
+        "proof": [
+          "0x4d933d3374e4bae5ae8156cabf8d965c61d2a498c6f2461190e41c7ce43cbddb",
+          "0x6153031cb75d0e0517a5809c09385a93be3deaa050bb54e2cfe7ccf6d1384f7f",
+          "0x723928a6b0795566e23831ae4acb1c6a0e62819ec9acb41200b9335933d191a2"
+        ]
+      },
+      "victim_ben": {
+        "address": "0xB5540eEDe7eFcb05D1f3b2E32C09b3F041391ddB",
+        "claimSize": "10000000",
+        "leaf": "0x4d933d3374e4bae5ae8156cabf8d965c61d2a498c6f2461190e41c7ce43cbddb",
+        "proof": [
+          "0x6fd382dd5ac0b7897ac82297f663e5da9ee6595d6f0449b315211a1989a6a512",
+          "0x6153031cb75d0e0517a5809c09385a93be3deaa050bb54e2cfe7ccf6d1384f7f",
+          "0x723928a6b0795566e23831ae4acb1c6a0e62819ec9acb41200b9335933d191a2"
+        ]
+      },
+      "victim_chi": {
+        "address": "0xE7c28bFA19f7Cac87B932B978f3f4c7e9766c4c4",
+        "claimSize": "30000000",
+        "leaf": "0xf306e624b7d003900b0cf9a6c0adbbf3fb5687613f37d0f5f63bd0792265456f",
+        "proof": [
+          "0x2b0b659ff8bca6eebf4d8d1b35fd3a02c8a819c9e8f307167d310e81b34a50df",
+          "0xfc9586160aa662145aacf3f43204ac19bc3dcbd921cff4734d75fa7b9fc01454",
+          "0x723928a6b0795566e23831ae4acb1c6a0e62819ec9acb41200b9335933d191a2"
+        ]
+      },
+      "victim_dee": {
+        "address": "0x659fdD4Ab2a1d7121c71a0E0BC7F040bA81DCddE",
+        "claimSize": "20000000",
+        "leaf": "0x2b0b659ff8bca6eebf4d8d1b35fd3a02c8a819c9e8f307167d310e81b34a50df",
+        "proof": [
+          "0xf306e624b7d003900b0cf9a6c0adbbf3fb5687613f37d0f5f63bd0792265456f",
+          "0xfc9586160aa662145aacf3f43204ac19bc3dcbd921cff4734d75fa7b9fc01454",
+          "0x723928a6b0795566e23831ae4acb1c6a0e62819ec9acb41200b9335933d191a2"
+        ]
+      },
+      "victim_eli": {
+        "address": "0x0a5AD7269A07f338398f4f18cB644F37c3D2bE9C",
+        "claimSize": "10000000",
+        "leaf": "0x723928a6b0795566e23831ae4acb1c6a0e62819ec9acb41200b9335933d191a2",
+        "proof": [
+          "0x24499483c22d0f2a7f0b1ca5f5a35010ecd109f32d8187b347164507142c3143"
+        ]
+      }
+    }
+  },
+  "topups": {
+    "victim_chi": {
+      "tx": "0x3dcd41ef3cf644f8db09ad85844949b2bde4759c77bc996baf0e6305a8a5a729",
+      "block": 150591006,
+      "gasUsed": "21000",
+      "before": "0.0",
+      "amount": "0.02"
+    },
+    "victim_eli": {
+      "tx": "0x097ba6cb4558534ff6bd8a55763a71baa2bffe5969e9cd0161448c6642ccdb71",
+      "block": 150591016,
+      "gasUsed": "21000",
+      "before": "0.0",
+      "amount": "0.02"
+    }
+  },
+  "joins": {
+    "victim_ada": {
+      "tx": "0x61e9bc3c2d36c1c66af1ac9a1d35a9dc1f981f65b15ee635bbb5ef8dc22cb957",
+      "block": 150591050,
+      "gasUsed": "1320526",
+      "address": "0xA759141898789Ff43fb73937beA9356b9F60f62D",
+      "handle": "0x80bc2703279835e23c73f5acb3a3e6e29da4161e980000000000000000610200",
+      "encMs": 6418,
+      "proofSiblings": 3,
+      "bucket": "2"
+    },
+    "victim_ben": {
+      "tx": "0x1a87f50ada5cd5ccb05abd9aebfedf9d48d1a92ac6eac8481352a6871fa3cbac",
+      "block": 150591069,
+      "gasUsed": "1300292",
+      "address": "0xB5540eEDe7eFcb05D1f3b2E32C09b3F041391ddB",
+      "handle": "0x97d544cdce0960a13fe79be676d017dd0d7b1ff3320000000000000000610200",
+      "encMs": 4279,
+      "proofSiblings": 3,
+      "bucket": "4"
+    },
+    "victim_chi": {
+      "tx": "0x98e7cca079e0ed193e90ac27019f1df7ca9691ffc67d8ed5f02e2d43ae956b00",
+      "block": 150591088,
+      "gasUsed": "1300328",
+      "address": "0xE7c28bFA19f7Cac87B932B978f3f4c7e9766c4c4",
+      "handle": "0x437deb4d8235181f484f8ad5440a1a8cd8eafbbba40000000000000000610200",
+      "encMs": 4298,
+      "proofSiblings": 3,
+      "bucket": "8"
+    },
+    "victim_dee": {
+      "tx": "0x7bcfb006c197b70d43fc5c337ca6f97aaeb3d208d3b970d39f125714ec7f3abe",
+      "block": 150591108,
+      "gasUsed": "1300306",
+      "address": "0x659fdD4Ab2a1d7121c71a0E0BC7F040bA81DCddE",
+      "handle": "0x93a782529463e63311656e8e3c95ca2bdbb1d45b2f0000000000000000610200",
+      "encMs": 4336,
+      "proofSiblings": 3,
+      "bucket": "0"
+    },
+    "victim_eli": {
+      "tx": "0xbb58b847f2f8254667f2873a9323277a0f8566d4ea9a434d9a09718c7f05bd58",
+      "block": 150591127,
+      "gasUsed": "1298694",
+      "address": "0x0a5AD7269A07f338398f4f18cB644F37c3D2bE9C",
+      "handle": "0xadb49527a4a6e98eb55075a8f834de7b027b926ec00000000000000000610200",
+      "encMs": 4398,
+      "proofSiblings": 1,
+      "bucket": "6"
+    }
+  },
+  "round1": {
+    "roundId": "1",
+    "open": {
+      "tx": "0x35ef30d613516e141005b70f4dc6c4aaaeb6e4e2101745b8e4e9bbebe2ebfab7",
+      "block": 150591026,
+      "gasUsed": "774371",
+      "deadline": "1798227784",
+      "addedBudget": "700000000"
+    },
+    "close": {
+      "tx": "0x2e1845b02b0c019b55643a8bce91c67ec746c6f6b3c33a0f83a95fdcde9484f8",
+      "block": 150593023,
+      "gasUsed": "729158"
+    },
+    "finalize": {
+      "tx": "0xffbcfef082ee5bdfb9ecc8bfbeb44f1aa525728e851d1d25fc75d5a7c453a5ee",
+      "block": 150593059,
+      "gasUsed": "374485",
+      "winnerHandle": "0x89d0b0e6d8e2765f3d8b6ec7f69913fb37cb96400fff00000000000000610200",
+      "winner": "4",
+      "abiEncodedClearValues": "0x0000000000000000000000000000000000000000000000000000000000000004",
+      "decryptionProof": "0x075434ae961ce52837016f228f576761ff399c37cf9ecc11d85af11cec8ab9b2b830dd4007fb2cf8ef987e466a5e034d1471ad06d90dda870cf63d32c99a7f7c661b795edce51b20fc5f51408a5bf3be405fd6a24e2d07c118eec2540cb658d703166c0edf5630a9b359353452e9801eddcf6f2210060877dd259b5816bf9661577f1b8e1cab7ba7edfe4d66454c8180e60ffc376b3ccd3269666686c89b4ba0d5f76644422fda4d7529ac6c7e5ba4e433af456e4db1b85c93789cf329c97f03b867651c5e92e39967c7148cad6e0de64981f7e1671fc52d3a391508cd26f210a94d96a0777e88bf18518ba977e490459eba5ae3228159609fe0d5a35a757df2bde0b8a91c07b2f0c3941dd32f70f4ea8f6b084c3f81c183d9970d4b56863c815542e1f0c42270ceda10e8ebc392f49a92cd95e8a9c163b5f92ad3fff2b787adbc988c37791b06c11db384859aee75558180d33d15e7f5016865aec0777f39ba2dc7287b9692394a140f945ad99ca4c43b1c620559f0c4bb9821a26d5bdd80231f8eb230570c1cf23514a2a7f9a8f8aed04ac5b4056212a3b9268806bc46b7f3f18aeb7c2926572df03453823e2b72f502c2644d7882f4339ba26e6fa583b96ffbbd9498cd43b11b010700000000000000000000000000000000000000000000000000000000000001",
+      "publicDecryptMs": 11236
+    },
+    "balancesBefore": {
+      "victim_ada": "0",
+      "victim_ben": "0",
+      "victim_chi": "0",
+      "victim_dee": "0",
+      "victim_eli": "0"
+    },
+    "settle": [
+      {
+        "tx": "0x312c50051167e8de8cf7a626ffa99a2e80fe5ac40c7b9db597e2fcd1a00f7796",
+        "block": 150593069,
+        "gasUsed": "3282920",
+        "checks": {
+          "paused": false,
+          "exitFairBlocked": false,
+          "victimsBlocked": {
+            "victim_ada": false,
+            "victim_ben": false,
+            "victim_chi": false,
+            "victim_dee": false,
+            "victim_eli": false
+          }
+        }
+      }
+    ],
+    "balancesAfter": {
+      "victim_ada": "400000000",
+      "victim_ben": "200000000",
+      "victim_chi": "0",
+      "victim_dee": "0",
+      "victim_eli": "0"
+    },
+    "lastPayout": {
+      "victim_ada": "400000000",
+      "victim_ben": "200000000",
+      "victim_chi": "0",
+      "victim_dee": "0",
+      "victim_eli": "0"
+    },
+    "rebuild": [
+      {
+        "tx": "0xd4fcf70e8042af5b4d64193b94a1217ea2eedbcecc6556adc97d771db0271f57",
+        "block": 150593157,
+        "gasUsed": "3717433"
+      }
+    ]
+  },
+  "round2": {
+    "roundId": "2",
+    "open": {
+      "tx": "0x3929bc2aa504b4089e02e334edb24aabe751f3e420c334022fc433544b9dac0b",
+      "block": 150593167,
+      "gasUsed": "493755",
+      "deadline": "1798227970",
+      "addedBudget": "300000000"
+    },
+    "close": {
+      "tx": "0x693ea045fb05eff752cd36b7ff0601efcc1a40ff586a0d7d2cbb6540850104da",
+      "block": 150593434,
+      "gasUsed": "729158"
+    },
+    "finalize": {
+      "tx": "0x5f06d6c075bdf3526ed900360daa4493d5375264c287df6fec76683fac28eecd",
+      "block": 150593465,
+      "gasUsed": "374485",
+      "winnerHandle": "0xb21a799a47dac3bb90b45c84fee3800161dcad1f32ff00000000000000610200",
+      "winner": "7",
+      "abiEncodedClearValues": "0x0000000000000000000000000000000000000000000000000000000000000007",
+      "decryptionProof": "0x072b402a860ad15d515719a93e3df2e1b629b3373e2682dffcf62d87758ba1b0566738ead3cb6e173fd982d4b9a4de5da45d1da85b6d5e253d47aaf27d9c8ec8811c2df155264fb16e9ea09677b477884add4ed4d82fed5035341e99d6de2a87bbab0c3aed77c0b6263e79400d08ef44b03cf973cbd08c21ec744864422fa51fabf21b908cc5f4318021990c634e499f5e57949d1dd6d7b734d33d75a808d2e2be8f654a4f857ca89ab93c43ab4dd5c756b8d1093edcebc9a766d99c0a0fa782bad15f1b7789409cf377304d42c35f4f382a74b066d0fb8c400d9646fd1d09f68092672517e4bc811707351fc7a44e907dec19b5a42303edb814af2986e255899ec13a891b919493c8d70c0c674583e40831c50db112f8532787fdc8362d2530f648dc9c960636209067d612d811c4bf1f5b7e0453f42394d074e792c91e349abac25ab7ed1b702447a448a461e0921b9684b9894ada800e50f3522d22148518d0d729bc0e811cf76f8a541c2ef21b383ad976203cdb75c23d2dd11c7e1645b3b78b3c620f1e1c3bc70a93b253fc9322ecdf96b6ff33afe6343eb79497b4f9efccd3c3fd685e60520c16fb5190d99b2017eedd034a56fd8f83425ce63018418b08db0e1f1b32731b010700000000000000000000000000000000000000000000000000000000000001",
+      "publicDecryptMs": 9049
+    },
+    "balancesBefore": {
+      "victim_ada": "400000000",
+      "victim_ben": "200000000",
+      "victim_chi": "0",
+      "victim_dee": "0",
+      "victim_eli": "0"
+    },
+    "settle": [
+      {
+        "tx": "0x77346ae649376c5d174571ccb414a403407d5de24f77e42d5749125f5e155d8c",
+        "block": 150593475,
+        "gasUsed": "3070415",
+        "checks": {
+          "paused": false,
+          "exitFairBlocked": false,
+          "victimsBlocked": {
+            "victim_ada": false,
+            "victim_ben": false,
+            "victim_chi": false,
+            "victim_dee": false,
+            "victim_eli": false
+          }
+        }
+      }
+    ],
+    "balancesAfter": {
+      "victim_ada": "400000000",
+      "victim_ben": "200000000",
+      "victim_chi": "0",
+      "victim_dee": "0",
+      "victim_eli": "350000000"
+    },
+    "lastPayout": {
+      "victim_ada": "0",
+      "victim_ben": "0",
+      "victim_chi": "0",
+      "victim_dee": "0",
+      "victim_eli": "350000000"
+    },
+    "remainingClaim": {
+      "victim_ada": "0",
+      "victim_ben": "0",
+      "victim_chi": "30000000",
+      "victim_dee": "20000000",
+      "victim_eli": "0"
+    }
+  },
+  "logCompare": {
+    "round1": [
+      {
+        "a": "victim_ben",
+        "b": "victim_chi",
+        "comparedLogsA": 30,
+        "comparedLogsB": 30,
+        "comparedCountsA": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "comparedCountsB": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "identicalCounts": true,
+        "countsA": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "countsB": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "totalA": 30,
+        "totalB": 30,
+        "identicalTopic0Sequence": true
+      },
+      {
+        "a": "victim_ben",
+        "b": "victim_dee",
+        "comparedLogsA": 30,
+        "comparedLogsB": 30,
+        "comparedCountsA": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "comparedCountsB": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "identicalCounts": true,
+        "countsA": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "countsB": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "totalA": 30,
+        "totalB": 30,
+        "identicalTopic0Sequence": true
+      },
+      {
+        "a": "victim_ada",
+        "b": "victim_chi",
+        "comparedLogsA": 30,
+        "comparedLogsB": 30,
+        "comparedCountsA": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "comparedCountsB": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "identicalCounts": true,
+        "countsA": {
+          "FHEVMExecutor": 17,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "countsB": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "totalA": 31,
+        "totalB": 30,
+        "identicalTopic0Sequence": true
+      }
+    ],
+    "round2": [
+      {
+        "a": "victim_eli",
+        "b": "victim_chi",
+        "comparedLogsA": 29,
+        "comparedLogsB": 29,
+        "comparedCountsA": {
+          "FHEVMExecutor": 15,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "comparedCountsB": {
+          "FHEVMExecutor": 15,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "identicalCounts": true,
+        "countsA": {
+          "FHEVMExecutor": 15,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "countsB": {
+          "FHEVMExecutor": 15,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "totalA": 29,
+        "totalB": 29,
+        "identicalTopic0Sequence": true
+      },
+      {
+        "a": "victim_ben",
+        "b": "victim_chi",
+        "comparedLogsA": 29,
+        "comparedLogsB": 29,
+        "comparedCountsA": {
+          "FHEVMExecutor": 15,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "comparedCountsB": {
+          "FHEVMExecutor": 15,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "identicalCounts": true,
+        "countsA": {
+          "FHEVMExecutor": 15,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "countsB": {
+          "FHEVMExecutor": 15,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "totalA": 29,
+        "totalB": 29,
+        "identicalTopic0Sequence": true
+      },
+      {
+        "a": "victim_ada",
+        "b": "victim_eli",
+        "comparedLogsA": 29,
+        "comparedLogsB": 29,
+        "comparedCountsA": {
+          "FHEVMExecutor": 15,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "comparedCountsB": {
+          "FHEVMExecutor": 15,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "identicalCounts": true,
+        "countsA": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "countsB": {
+          "FHEVMExecutor": 15,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "totalA": 30,
+        "totalB": 29,
+        "identicalTopic0Sequence": true
+      }
+    ]
+  },
+  "segments": {
+    "round1": {
+      "victim_ada": {
+        "tx": "0x312c50051167e8de8cf7a626ffa99a2e80fe5ac40c7b9db597e2fcd1a00f7796",
+        "firstInTx": true,
+        "total": 31,
+        "counts": {
+          "FHEVMExecutor": 17,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "seq": [
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0xc9ff8f0d18a3f766ce5de3de216076050140e4fc2652f5e0e745f6fc836cda8b",
+          "FHEVMExecutor:0xdef2e704a077284a07f3d0b436db88f5d981b69f58ab7c1ae623252718a6de01",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x215346a4f9f975e6d5484e290bd4e53ca14453a9d282ebd3ccedb2a0f171753d",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0x38c3a63c4230de5b741f494ffb54e3087104030279bc7bccee8ad9ad31712b21",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0xdb9050d65240431621d61d6f94b970e63f53a67a5766614ee6e5c5bbd41c8e2e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "cUSDC:0x67500e8d0ed826d2194f514dd0d8124f35648ab6e3fb5e6ed867134cffe661e9",
+          "FHEVMExecutor:0xb3d5c664ec86575818e8d75ff25c5f867250df8954088549c41c848cd10e76cb",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ExitFair:0x01efeda757d700ce85b54d2097a0f87637611d0acf7141587de4f06304d50633"
+        ]
+      },
+      "victim_ben": {
+        "tx": "0x312c50051167e8de8cf7a626ffa99a2e80fe5ac40c7b9db597e2fcd1a00f7796",
+        "firstInTx": false,
+        "total": 30,
+        "counts": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "seq": [
+          "FHEVMExecutor:0xc9ff8f0d18a3f766ce5de3de216076050140e4fc2652f5e0e745f6fc836cda8b",
+          "FHEVMExecutor:0xdef2e704a077284a07f3d0b436db88f5d981b69f58ab7c1ae623252718a6de01",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x215346a4f9f975e6d5484e290bd4e53ca14453a9d282ebd3ccedb2a0f171753d",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0x38c3a63c4230de5b741f494ffb54e3087104030279bc7bccee8ad9ad31712b21",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0xdb9050d65240431621d61d6f94b970e63f53a67a5766614ee6e5c5bbd41c8e2e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "cUSDC:0x67500e8d0ed826d2194f514dd0d8124f35648ab6e3fb5e6ed867134cffe661e9",
+          "FHEVMExecutor:0xb3d5c664ec86575818e8d75ff25c5f867250df8954088549c41c848cd10e76cb",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ExitFair:0x01efeda757d700ce85b54d2097a0f87637611d0acf7141587de4f06304d50633"
+        ]
+      },
+      "victim_chi": {
+        "tx": "0x312c50051167e8de8cf7a626ffa99a2e80fe5ac40c7b9db597e2fcd1a00f7796",
+        "firstInTx": false,
+        "total": 30,
+        "counts": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "seq": [
+          "FHEVMExecutor:0xc9ff8f0d18a3f766ce5de3de216076050140e4fc2652f5e0e745f6fc836cda8b",
+          "FHEVMExecutor:0xdef2e704a077284a07f3d0b436db88f5d981b69f58ab7c1ae623252718a6de01",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x215346a4f9f975e6d5484e290bd4e53ca14453a9d282ebd3ccedb2a0f171753d",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0x38c3a63c4230de5b741f494ffb54e3087104030279bc7bccee8ad9ad31712b21",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0xdb9050d65240431621d61d6f94b970e63f53a67a5766614ee6e5c5bbd41c8e2e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "cUSDC:0x67500e8d0ed826d2194f514dd0d8124f35648ab6e3fb5e6ed867134cffe661e9",
+          "FHEVMExecutor:0xb3d5c664ec86575818e8d75ff25c5f867250df8954088549c41c848cd10e76cb",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ExitFair:0x01efeda757d700ce85b54d2097a0f87637611d0acf7141587de4f06304d50633"
+        ]
+      },
+      "victim_dee": {
+        "tx": "0x312c50051167e8de8cf7a626ffa99a2e80fe5ac40c7b9db597e2fcd1a00f7796",
+        "firstInTx": false,
+        "total": 30,
+        "counts": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "seq": [
+          "FHEVMExecutor:0xc9ff8f0d18a3f766ce5de3de216076050140e4fc2652f5e0e745f6fc836cda8b",
+          "FHEVMExecutor:0xdef2e704a077284a07f3d0b436db88f5d981b69f58ab7c1ae623252718a6de01",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x215346a4f9f975e6d5484e290bd4e53ca14453a9d282ebd3ccedb2a0f171753d",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0x38c3a63c4230de5b741f494ffb54e3087104030279bc7bccee8ad9ad31712b21",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0xdb9050d65240431621d61d6f94b970e63f53a67a5766614ee6e5c5bbd41c8e2e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "cUSDC:0x67500e8d0ed826d2194f514dd0d8124f35648ab6e3fb5e6ed867134cffe661e9",
+          "FHEVMExecutor:0xb3d5c664ec86575818e8d75ff25c5f867250df8954088549c41c848cd10e76cb",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ExitFair:0x01efeda757d700ce85b54d2097a0f87637611d0acf7141587de4f06304d50633"
+        ]
+      },
+      "victim_eli": {
+        "tx": "0x312c50051167e8de8cf7a626ffa99a2e80fe5ac40c7b9db597e2fcd1a00f7796",
+        "firstInTx": false,
+        "total": 30,
+        "counts": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "seq": [
+          "FHEVMExecutor:0xc9ff8f0d18a3f766ce5de3de216076050140e4fc2652f5e0e745f6fc836cda8b",
+          "FHEVMExecutor:0xdef2e704a077284a07f3d0b436db88f5d981b69f58ab7c1ae623252718a6de01",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x215346a4f9f975e6d5484e290bd4e53ca14453a9d282ebd3ccedb2a0f171753d",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0x38c3a63c4230de5b741f494ffb54e3087104030279bc7bccee8ad9ad31712b21",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0xdb9050d65240431621d61d6f94b970e63f53a67a5766614ee6e5c5bbd41c8e2e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "cUSDC:0x67500e8d0ed826d2194f514dd0d8124f35648ab6e3fb5e6ed867134cffe661e9",
+          "FHEVMExecutor:0xb3d5c664ec86575818e8d75ff25c5f867250df8954088549c41c848cd10e76cb",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ExitFair:0x01efeda757d700ce85b54d2097a0f87637611d0acf7141587de4f06304d50633"
+        ]
+      }
+    },
+    "round2": {
+      "victim_ada": {
+        "tx": "0x77346ae649376c5d174571ccb414a403407d5de24f77e42d5749125f5e155d8c",
+        "firstInTx": true,
+        "total": 30,
+        "counts": {
+          "FHEVMExecutor": 16,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "seq": [
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0xc9ff8f0d18a3f766ce5de3de216076050140e4fc2652f5e0e745f6fc836cda8b",
+          "FHEVMExecutor:0xdef2e704a077284a07f3d0b436db88f5d981b69f58ab7c1ae623252718a6de01",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x215346a4f9f975e6d5484e290bd4e53ca14453a9d282ebd3ccedb2a0f171753d",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0x38c3a63c4230de5b741f494ffb54e3087104030279bc7bccee8ad9ad31712b21",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0xdb9050d65240431621d61d6f94b970e63f53a67a5766614ee6e5c5bbd41c8e2e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "cUSDC:0x67500e8d0ed826d2194f514dd0d8124f35648ab6e3fb5e6ed867134cffe661e9",
+          "FHEVMExecutor:0xb3d5c664ec86575818e8d75ff25c5f867250df8954088549c41c848cd10e76cb",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ExitFair:0x01efeda757d700ce85b54d2097a0f87637611d0acf7141587de4f06304d50633"
+        ]
+      },
+      "victim_ben": {
+        "tx": "0x77346ae649376c5d174571ccb414a403407d5de24f77e42d5749125f5e155d8c",
+        "firstInTx": false,
+        "total": 29,
+        "counts": {
+          "FHEVMExecutor": 15,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "seq": [
+          "FHEVMExecutor:0xc9ff8f0d18a3f766ce5de3de216076050140e4fc2652f5e0e745f6fc836cda8b",
+          "FHEVMExecutor:0xdef2e704a077284a07f3d0b436db88f5d981b69f58ab7c1ae623252718a6de01",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x215346a4f9f975e6d5484e290bd4e53ca14453a9d282ebd3ccedb2a0f171753d",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0x38c3a63c4230de5b741f494ffb54e3087104030279bc7bccee8ad9ad31712b21",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0xdb9050d65240431621d61d6f94b970e63f53a67a5766614ee6e5c5bbd41c8e2e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "cUSDC:0x67500e8d0ed826d2194f514dd0d8124f35648ab6e3fb5e6ed867134cffe661e9",
+          "FHEVMExecutor:0xb3d5c664ec86575818e8d75ff25c5f867250df8954088549c41c848cd10e76cb",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ExitFair:0x01efeda757d700ce85b54d2097a0f87637611d0acf7141587de4f06304d50633"
+        ]
+      },
+      "victim_chi": {
+        "tx": "0x77346ae649376c5d174571ccb414a403407d5de24f77e42d5749125f5e155d8c",
+        "firstInTx": false,
+        "total": 29,
+        "counts": {
+          "FHEVMExecutor": 15,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "seq": [
+          "FHEVMExecutor:0xc9ff8f0d18a3f766ce5de3de216076050140e4fc2652f5e0e745f6fc836cda8b",
+          "FHEVMExecutor:0xdef2e704a077284a07f3d0b436db88f5d981b69f58ab7c1ae623252718a6de01",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x215346a4f9f975e6d5484e290bd4e53ca14453a9d282ebd3ccedb2a0f171753d",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0x38c3a63c4230de5b741f494ffb54e3087104030279bc7bccee8ad9ad31712b21",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0xdb9050d65240431621d61d6f94b970e63f53a67a5766614ee6e5c5bbd41c8e2e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "cUSDC:0x67500e8d0ed826d2194f514dd0d8124f35648ab6e3fb5e6ed867134cffe661e9",
+          "FHEVMExecutor:0xb3d5c664ec86575818e8d75ff25c5f867250df8954088549c41c848cd10e76cb",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ExitFair:0x01efeda757d700ce85b54d2097a0f87637611d0acf7141587de4f06304d50633"
+        ]
+      },
+      "victim_dee": {
+        "tx": "0x77346ae649376c5d174571ccb414a403407d5de24f77e42d5749125f5e155d8c",
+        "firstInTx": false,
+        "total": 29,
+        "counts": {
+          "FHEVMExecutor": 15,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "seq": [
+          "FHEVMExecutor:0xc9ff8f0d18a3f766ce5de3de216076050140e4fc2652f5e0e745f6fc836cda8b",
+          "FHEVMExecutor:0xdef2e704a077284a07f3d0b436db88f5d981b69f58ab7c1ae623252718a6de01",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x215346a4f9f975e6d5484e290bd4e53ca14453a9d282ebd3ccedb2a0f171753d",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0x38c3a63c4230de5b741f494ffb54e3087104030279bc7bccee8ad9ad31712b21",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0xdb9050d65240431621d61d6f94b970e63f53a67a5766614ee6e5c5bbd41c8e2e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "cUSDC:0x67500e8d0ed826d2194f514dd0d8124f35648ab6e3fb5e6ed867134cffe661e9",
+          "FHEVMExecutor:0xb3d5c664ec86575818e8d75ff25c5f867250df8954088549c41c848cd10e76cb",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ExitFair:0x01efeda757d700ce85b54d2097a0f87637611d0acf7141587de4f06304d50633"
+        ]
+      },
+      "victim_eli": {
+        "tx": "0x77346ae649376c5d174571ccb414a403407d5de24f77e42d5749125f5e155d8c",
+        "firstInTx": false,
+        "total": 29,
+        "counts": {
+          "FHEVMExecutor": 15,
+          "ACL": 12,
+          "cUSDC": 1,
+          "ExitFair": 1
+        },
+        "seq": [
+          "FHEVMExecutor:0xc9ff8f0d18a3f766ce5de3de216076050140e4fc2652f5e0e745f6fc836cda8b",
+          "FHEVMExecutor:0xdef2e704a077284a07f3d0b436db88f5d981b69f58ab7c1ae623252718a6de01",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x215346a4f9f975e6d5484e290bd4e53ca14453a9d282ebd3ccedb2a0f171753d",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0x38c3a63c4230de5b741f494ffb54e3087104030279bc7bccee8ad9ad31712b21",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0x063ccd1bba45151d91f6a418065047a3d048d058a922535747bb2b575a01d236",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "FHEVMExecutor:0xdb9050d65240431621d61d6f94b970e63f53a67a5766614ee6e5c5bbd41c8e2e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "cUSDC:0x67500e8d0ed826d2194f514dd0d8124f35648ab6e3fb5e6ed867134cffe661e9",
+          "FHEVMExecutor:0xb3d5c664ec86575818e8d75ff25c5f867250df8954088549c41c848cd10e76cb",
+          "FHEVMExecutor:0xe42486b0ccdbef81a2075c48c8e515c079aea73c8b82429997c72a2fe1bf4fef",
+          "FHEVMExecutor:0x60be9d61aad849facc28c38b048cb5c4be3420b8fa2233e08cfa06be1b6d1c3e",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "FHEVMExecutor:0xeb6d37bd271abe1395b21d6d78f3487d6584862872c29ffd3f90736ee99b7393",
+          "ACL:0xe2e1decee6e05ee246cd7c7f1337d25cdfd41dcbdcf8c57b61630be56cc7366a",
+          "ExitFair:0x01efeda757d700ce85b54d2097a0f87637611d0acf7141587de4f06304d50633"
+        ]
+      }
+    }
+  },
+  "tokenStateStart": {
+    "when": "after deploy, before Round 1",
+    "at": "2026-12-25T19:28:04.861Z",
+    "block": 150591023,
+    "observerCount": "0",
+    "observers": [],
+    "paused": false,
+    "rate": "1",
+    "isBlocked": {
+      "ExitFair": false,
+      "victim_ada": false,
+      "victim_ben": false,
+      "victim_chi": false,
+      "victim_dee": false,
+      "victim_eli": false
+    }
+  },
+  "tokenStateEnd": {
+    "when": "after Round 2 settle",
+    "at": "2026-12-25T19:47:21.722Z",
+    "block": 150593590,
+    "observerCount": "0",
+    "observers": [],
+    "paused": false,
+    "rate": "1",
+    "isBlocked": {
+      "ExitFair": false,
+      "victim_ada": false,
+      "victim_ben": false,
+      "victim_chi": false,
+      "victim_dee": false,
+      "victim_eli": false
+    }
+  },
+  "failedAttempts": [],
+  "assertions": {
+    "total": 57,
+    "failed": 0,
+    "list": [
+      {
+        "name": "round1 finalizePrice clear winner",
+        "expected": "4",
+        "actual": "4",
+        "pass": true
+      },
+      {
+        "name": "round1 on-chain winningBucket",
+        "expected": "4",
+        "actual": "4",
+        "pass": true
+      },
+      {
+        "name": "round1 roundState",
+        "expected": "Settled",
+        "actual": "Settled",
+        "pass": true
+      },
+      {
+        "name": "round1 lastPayout victim_ada",
+        "expected": "400000000",
+        "actual": "400000000",
+        "pass": true
+      },
+      {
+        "name": "round1 cUSDC balance delta victim_ada",
+        "expected": "400000000",
+        "actual": "400000000",
+        "pass": true
+      },
+      {
+        "name": "round1 lastPayout victim_ben",
+        "expected": "200000000",
+        "actual": "200000000",
+        "pass": true
+      },
+      {
+        "name": "round1 cUSDC balance delta victim_ben",
+        "expected": "200000000",
+        "actual": "200000000",
+        "pass": true
+      },
+      {
+        "name": "round1 lastPayout victim_chi",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "round1 cUSDC balance delta victim_chi",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "round1 lastPayout victim_dee",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "round1 cUSDC balance delta victim_dee",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "round1 lastPayout victim_eli",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "round1 cUSDC balance delta victim_eli",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "round2 finalizePrice clear winner",
+        "expected": "7",
+        "actual": "7",
+        "pass": true
+      },
+      {
+        "name": "round2 on-chain winningBucket",
+        "expected": "7",
+        "actual": "7",
+        "pass": true
+      },
+      {
+        "name": "round2 roundState",
+        "expected": "Settled",
+        "actual": "Settled",
+        "pass": true
+      },
+      {
+        "name": "round2 lastPayout victim_ada",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "round2 cUSDC balance delta victim_ada",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "round2 lastPayout victim_ben",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "round2 cUSDC balance delta victim_ben",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "round2 lastPayout victim_chi",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "round2 cUSDC balance delta victim_chi",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "round2 lastPayout victim_dee",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "round2 cUSDC balance delta victim_dee",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "round2 lastPayout victim_eli",
+        "expected": "350000000",
+        "actual": "350000000",
+        "pass": true
+      },
+      {
+        "name": "round2 cUSDC balance delta victim_eli",
+        "expected": "350000000",
+        "actual": "350000000",
+        "pass": true
+      },
+      {
+        "name": "final remainingClaim victim_ada",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "final remainingClaim victim_ben",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "final remainingClaim victim_chi",
+        "expected": "30000000",
+        "actual": "30000000",
+        "pass": true
+      },
+      {
+        "name": "final remainingClaim victim_dee",
+        "expected": "20000000",
+        "actual": "20000000",
+        "pass": true
+      },
+      {
+        "name": "final remainingClaim victim_eli",
+        "expected": "0",
+        "actual": "0",
+        "pass": true
+      },
+      {
+        "name": "round1 logs victim_ben vs victim_chi: identical topic0 sequence",
+        "expected": "true",
+        "actual": "true",
+        "pass": true
+      },
+      {
+        "name": "round1 logs victim_ben vs victim_chi: identical log counts per contract",
+        "expected": "true",
+        "actual": "true",
+        "pass": true
+      },
+      {
+        "name": "round1 logs victim_ben vs victim_dee: identical topic0 sequence",
+        "expected": "true",
+        "actual": "true",
+        "pass": true
+      },
+      {
+        "name": "round1 logs victim_ben vs victim_dee: identical log counts per contract",
+        "expected": "true",
+        "actual": "true",
+        "pass": true
+      },
+      {
+        "name": "round1 logs victim_ada vs victim_chi: identical topic0 sequence",
+        "expected": "true",
+        "actual": "true",
+        "pass": true
+      },
+      {
+        "name": "round1 logs victim_ada vs victim_chi: identical log counts per contract",
+        "expected": "true",
+        "actual": "true",
+        "pass": true
+      },
+      {
+        "name": "round2 logs victim_eli vs victim_chi: identical topic0 sequence",
+        "expected": "true",
+        "actual": "true",
+        "pass": true
+      },
+      {
+        "name": "round2 logs victim_eli vs victim_chi: identical log counts per contract",
+        "expected": "true",
+        "actual": "true",
+        "pass": true
+      },
+      {
+        "name": "round2 logs victim_ben vs victim_chi: identical topic0 sequence",
+        "expected": "true",
+        "actual": "true",
+        "pass": true
+      },
+      {
+        "name": "round2 logs victim_ben vs victim_chi: identical log counts per contract",
+        "expected": "true",
+        "actual": "true",
+        "pass": true
+      },
+      {
+        "name": "round2 logs victim_ada vs victim_eli: identical topic0 sequence",
+        "expected": "true",
+        "actual": "true",
+        "pass": true
+      },
+      {
+        "name": "round2 logs victim_ada vs victim_eli: identical log counts per contract",
+        "expected": "true",
+        "actual": "true",
+        "pass": true
+      },
+      {
+        "name": "token start: paused",
+        "expected": "false",
+        "actual": "false",
+        "pass": true
+      },
+      {
+        "name": "token start: isBlocked(ExitFair)",
+        "expected": "false",
+        "actual": "false",
+        "pass": true
+      },
+      {
+        "name": "token start: isBlocked(victim_ada)",
+        "expected": "false",
+        "actual": "false",
+        "pass": true
+      },
+      {
+        "name": "token start: isBlocked(victim_ben)",
+        "expected": "false",
+        "actual": "false",
+        "pass": true
+      },
+      {
+        "name": "token start: isBlocked(victim_chi)",
+        "expected": "false",
+        "actual": "false",
+        "pass": true
+      },
+      {
+        "name": "token start: isBlocked(victim_dee)",
+        "expected": "false",
+        "actual": "false",
+        "pass": true
+      },
+      {
+        "name": "token start: isBlocked(victim_eli)",
+        "expected": "false",
+        "actual": "false",
+        "pass": true
+      },
+      {
+        "name": "token end: paused",
+        "expected": "false",
+        "actual": "false",
+        "pass": true
+      },
+      {
+        "name": "token end: isBlocked(ExitFair)",
+        "expected": "false",
+        "actual": "false",
+        "pass": true
+      },
+      {
+        "name": "token end: isBlocked(victim_ada)",
+        "expected": "false",
+        "actual": "false",
+        "pass": true
+      },
+      {
+        "name": "token end: isBlocked(victim_ben)",
+        "expected": "false",
+        "actual": "false",
+        "pass": true
+      },
+      {
+        "name": "token end: isBlocked(victim_chi)",
+        "expected": "false",
+        "actual": "false",
+        "pass": true
+      },
+      {
+        "name": "token end: isBlocked(victim_dee)",
+        "expected": "false",
+        "actual": "false",
+        "pass": true
+      },
+      {
+        "name": "token end: isBlocked(victim_eli)",
+        "expected": "false",
+        "actual": "false",
+        "pass": true
+      }
+    ]
+  }
+}
