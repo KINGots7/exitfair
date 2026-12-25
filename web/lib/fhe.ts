@@ -1,0 +1,110 @@
+"use client";
+// Browser-only wrapper around @zama-fhe/sdk. Every SDK import here is a dynamic import() executed from a
+// client-side effect or click handler, so the SDK (and its embedded TFHE/KMS WASM) never runs during SSR
+// and is split into its own lazily-loaded chunk.
+import { createPublicClient, createWalletClient, custom, http, type Address, type EIP1193Provider, type Hex } from "viem";
+import { bscTestnet } from "viem/chains";
+import type { ZamaSDK } from "@zama-fhe/sdk";
+import { ENCRYPT_WORKER_URL, EXITFAIR_ADDRESS, RPC_URL } from "./config";
+
+type SdkModules = {
+  core: typeof import("@zama-fhe/sdk");
+  web: typeof import("@zama-fhe/sdk/web");
+  viem: typeof import("@zama-fhe/sdk/viem");
+  chains: typeof import("@zama-fhe/sdk/chains");
+};
+
+let modulesPromise: Promise<SdkModules> | null = null;
+
+/** Loads the SDK entry points in the browser (cached). */
+export function loadSdkModules(): Promise<SdkModules> {
+  if (typeof window === "undefined") throw new Error("FHE SDK is browser-only");
+  modulesPromise ??= Promise.all([
+    import("@zama-fhe/sdk"),
+    import("@zama-fhe/sdk/web"),
+    import("@zama-fhe/sdk/viem"),
+    import("@zama-fhe/sdk/chains"),
+  ]).then(([core, web, viem, chains]) => ({ core, web, viem, chains }));
+  modulesPromise.catch(() => (modulesPromise = null));
+  return modulesPromise;
+}
+
+let cached: { key: string; sdk: ZamaSDK } | null = null;
+
+/** One SDK instance per (wallet provider, account). Recreated when the account changes. */
+export async function getSdk(ethereum: EIP1193Provider, account: Address): Promise<ZamaSDK> {
+  const key = account.toLowerCase();
+  if (cached?.key === key) return cached.sdk;
+  const m = await loadSdkModules();
+  cached?.sdk.dispose();
+  // bscTestnet preset: relayerUrl https://relayer.testnet.zama.org (shared public testnet relayer, no API key),
+  // ACL/KMS/InputVerifier addresses for chain 97. Only the RPC is overridden.
+  const chain = { ...m.chains.bscTestnet, network: RPC_URL };
+  const publicClient = createPublicClient({ chain: bscTestnet, transport: http(RPC_URL) });
+  const walletClient = createWalletClient({ account, chain: bscTestnet, transport: custom(ethereum) });
+  const config = m.viem.createConfig({
+    chains: [chain],
+    publicClient,
+    walletClient,
+    relayers: {
+      [chain.id]: m.web.web({
+        timeout: 5 * 60_000,
+        // Spawn the SDK's self-contained worker from a same-origin static URL (copied into public/ at build).
+        offloadWorker: ENCRYPT_WORKER_URL,
+      }),
+    },
+  });
+  const sdk = new m.core.ZamaSDK(config);
+  cached = { key, sdk };
+  return sdk;
+}
+
+export function resetSdk() {
+  cached?.sdk.dispose();
+  cached = null;
+}
+
+export async function encryptMinBucket(ethereum: EIP1193Provider, account: Address, bucket: number) {
+  const sdk = await getSdk(ethereum, account);
+  const { encryptedValues, inputProof } = await sdk.encrypt({
+    values: [{ value: BigInt(bucket), type: "euint8" }],
+    contractAddress: EXITFAIR_ADDRESS,
+    userAddress: account,
+  });
+  return { handle: encryptedValues[0] as Hex, inputProof: inputProof as Hex };
+}
+
+/** EIP-712 user decryption (the wallet is asked to sign a decrypt permit on first use). */
+export async function userDecrypt(ethereum: EIP1193Provider, account: Address, handles: Hex[]) {
+  const sdk = await getSdk(ethereum, account);
+  const out = await sdk.decryption.decryptValues(handles.map((h) => ({ encryptedValue: h, contractAddress: EXITFAIR_ADDRESS })));
+  return out as Record<string, bigint | boolean | string>;
+}
+
+/** Classifies SDK errors for the UI. */
+export async function classifySdkError(e: unknown): Promise<"rejected" | "retryable" | "fatal"> {
+  const m = await loadSdkModules();
+  if (e instanceof m.core.SigningRejectedError) return "rejected";
+  if (isUserRejection(e)) return "rejected";
+  if (m.core.isRetryable(e)) return "retryable";
+  if (e instanceof m.core.RelayerRequestFailedError || e instanceof m.core.RpcRateLimitError) return "retryable";
+  const msg = errorText(e).toLowerCase();
+  if (/timeout|timed out|fetch|network|503|502|504|429|rate/.test(msg)) return "retryable";
+  return "fatal";
+}
+
+export function isUserRejection(e: unknown): boolean {
+  for (let cur: any = e, i = 0; cur && i < 8; cur = cur.cause, i++) {
+    if (cur.code === 4001 || cur.name === "UserRejectedRequestError" || cur.name === "SigningRejectedError") return true;
+    if (typeof cur.message === "string" && /user (rejected|denied)|rejected the request/i.test(cur.message)) return true;
+  }
+  return false;
+}
+
+export function errorText(e: unknown): string {
+  if (e && typeof e === "object") {
+    const any = e as { shortMessage?: string; message?: string };
+    return any.shortMessage || any.message || String(e);
+  }
+  return String(e);
+}

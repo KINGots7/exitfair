@@ -1,0 +1,29 @@
+{
+  "name": "exitfair-web",
+  "version": "0.3.0-spike",
+  "private": true,
+  "scripts": {
+    "copy-worker": "node scripts/copy-worker.mjs",
+    "predev": "npm run copy-worker",
+    "prebuild": "npm run copy-worker",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@zama-fhe/sdk": "3.10.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "viem": "2.58.15"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3"
+  }
+}
