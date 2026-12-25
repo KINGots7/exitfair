@@ -1,0 +1,180 @@
+No files changed, compilation skipped
+
+Ran 22 tests for test/ExitFairReviewer.t.sol:ExitFairReviewerTest
+[PASS] test_Fail1_Round1ExiterGetsEncryptedZeroInRound2() (gas: 20078530)
+[PASS] test_Fail2_ShortTransferDoesNotReduceClaim() (gas: 11401909)
+[PASS] test_Fail3_CursorsAdvanceExactly_EachParticipantOnce() (gas: 16202942)
+[PASS] test_Fail3_OpenRoundBeforeRebuildDone_Reverts() (gas: 15751408)
+[PASS] test_Fail3_OversizedBatchClampsToList() (gas: 14911870)
+[PASS] test_Fail3_RebuildAfterDone_Reverts() (gas: 15097227)
+[PASS] test_Fail3_RebuildBeforeSettled_Reverts() (gas: 10242989)
+[PASS] test_Fail3_SettleAfterDone_Reverts() (gas: 15124909)
+[PASS] test_Fail3_SettleBeforeFinalize_Reverts() (gas: 7340828)
+[PASS] test_Fail4a_ProofFromAnotherRound_Reverts() (gas: 17305055)
+[PASS] test_Fail4b_TamperedCleartextOrProof_Reverts() (gas: 7302943)
+[PASS] test_Fail4c_SecondFinalize_AfterZero_Reverts() (gas: 6873644)
+[PASS] test_Fail4c_SecondFinalize_Reverts() (gas: 10896200)
+[PASS] test_Fail5_TotalsAndBudgetPrivate_EveryStage() (gas: 30029788)
+[PASS] test_Fail6_SettleLogsIdentical_ExiterVsHolder() (gas: 11872833)
+Logs:
+  settleBatch(1) logs per participant (all emitters): 31
+
+[PASS] test_Fail6_SettleLogsIdentical_Round2PastExiterVsExiterVsHolder() (gas: 20622761)
+[PASS] test_Scenario_20cExample_TwoNeverExit() (gas: 10877847)
+[PASS] test_Scenario_EveryoneEncryptedZero_Cap5_RevealsCap() (gas: 10646785)
+[PASS] test_Scenario_EveryoneEncryptedZero_RevealsCap_ZeroPaid() (gas: 10843908)
+Logs:
+  all-never-exit round: revealed winning bucket = 8
+
+[PASS] test_Scenario_FourParticipants_CancelsCleanly() (gas: 5431563)
+[PASS] test_Scenario_NoAffordableBucket_ClearsAtZero() (gas: 7308541)
+[PASS] test_Scenario_PriceCapBelowBestAffordable() (gas: 10483449)
+Suite result: ok. 22 passed; 0 failed; 0 skipped; finished in 5.65s (4.67s CPU time)
+
+Ran 9 tests for test/ExitFairHCU.t.sol:ExitFairHCUTest
+[PASS] test_HCU_CloseRound_Cap8() (gas: 7325208)
+Logs:
+  closeRound() [cap 8, 5 participants]
+    HCU total (transaction): 4552288
+    HCU depth (maxHandle):   954000
+
+[PASS] test_HCU_Join() (gas: 3420755)
+Logs:
+  join() [all 8 buckets]
+    HCU total (transaction): 2390096
+    HCU depth (maxHandle):   413000
+    limit HCU per tx:        20000000
+    limit HCU depth per tx:  5000000
+
+[PASS] test_HCU_MaxSafeBatchSizes() (gas: 140800777)
+Logs:
+  settleBatch(n) HCU [fresh recipient balances]: n, total, depth
+  1 1568096 827000
+  2 3136160 1044000
+  3 4704224 1261000
+  4 6272288 1478000
+  5 7840352 1695000
+  6 9408416 1912000
+  7 10976480 2129000
+  8 12544544 2346000
+  9 14112608 2563000
+  10 15680672 2780000
+  11 17248736 2997000
+  12 18816800 3214000
+  13 20384864 3431000
+  rebuildBatch(n) HCU: n, total, depth
+  1 2200032 275000
+  2 4400032 437000
+  3 6600032 599000
+  4 8800032 761000
+  5 11000032 923000
+  6 13200032 1085000
+  7 15400032 1247000
+  8 17600032 1409000
+  9 19800032 1571000
+  10 22000032 1733000
+  max safe settleBatch n:  12
+  max safe rebuildBatch n: 9
+
+[PASS] test_HCU_OpenRound_WithBudget() (gas: 822513)
+Logs:
+  openRound(cap 8, +$700 wrapped) [round 1]
+    HCU total (transaction): 350160
+    HCU depth (maxHandle):   217032
+
+[PASS] test_HCU_RebuildBatch1() (gas: 12899325)
+Logs:
+  rebuildBatch(1) [1 participant x 8 buckets, first call]
+    HCU total (transaction): 2200032
+    HCU depth (maxHandle):   275000
+  rebuildBatch(1) [1 participant x 8 buckets, later call]
+    HCU total (transaction): 2200032
+    HCU depth (maxHandle):   275000
+
+[PASS] test_HCU_RebuildBatch5() (gas: 14920117)
+Logs:
+  rebuildBatch(5) [5 participants x 8 buckets]
+    HCU total (transaction): 11000032
+    HCU depth (maxHandle):   923000
+
+[PASS] test_HCU_SettleBatch1() (gas: 8178121)
+Logs:
+  settleBatch(1) [1 participant]
+    HCU total (transaction): 1568096
+    HCU depth (maxHandle):   827000
+
+[PASS] test_HCU_SettleBatch5_Round1() (gas: 10953639)
+Logs:
+  settleBatch(5) [round 1: 2 exit, 3 hold, fresh recipient balances]
+    HCU total (transaction): 7840352
+    HCU depth (maxHandle):   1695000
+
+[PASS] test_HCU_SettleBatch5_Round2() (gas: 19770911)
+Logs:
+  settleBatch(5) [round 2: 1 exit, 4 encrypted-0, existing balances]
+    HCU total (transaction): 7840192
+    HCU depth (maxHandle):   1695000
+
+Suite result: ok. 9 passed; 0 failed; 0 skipped; finished in 5.65s (2.21s CPU time)
+
+Ran 31 tests for test/ExitFair.t.sol:ExitFairJoinTest
+[PASS] testFuzz_Sanitise_OutOfRange(uint8) (runs: 256, μ: 2316582, ~: 2316587)
+[PASS] testFuzz_ValidMinimum_FillsExactBuckets(uint8) (runs: 256, μ: 1182869, ~: 1183111)
+Logs:
+  Bound result 1
+
+[PASS] test_ACL_BucketTotalsAndBudget_ContractOnly() (gas: 3703346)
+[PASS] test_ACL_VictimPrivateState() (gas: 2329923)
+[PASS] test_BucketTotal_InvalidIndex_Reverts() (gas: 21423)
+[PASS] test_BucketTotals_AdaBenChi() (gas: 3466161)
+[PASS] test_Constructor_Validation() (gas: 1067402)
+[PASS] test_CrossWalletEncryptedInput_Reverts() (gas: 1128414)
+[PASS] test_DuplicateJoin_Reverts() (gas: 1162474)
+[PASS] test_EmptyProof_Reverts() (gas: 9666)
+[PASS] test_GarbageProof_Reverts() (gas: 9933)
+[PASS] test_JoinAfterClose_Reverts() (gas: 1200960)
+[PASS] test_JoinAfterDeadline_Reverts() (gas: 42925)
+[PASS] test_JoinNoRound_Reverts() (gas: 4583407)
+[PASS] test_Join_ClaimCapExceeded_Reverts() (gas: 6013439)
+[PASS] test_JoinedEvent_ExactFields() (gas: 1147020)
+[PASS] test_JoinedEvent_IdenticalForBucket2And8() (gas: 2611178)
+[PASS] test_MaxTotalClaimUnits_Bound() (gas: 7028)
+[PASS] test_OpenRound_BudgetOverflow_Reverts() (gas: 5722744)
+[PASS] test_OpenRound_OnlyFund() (gas: 39366)
+[PASS] test_OpenRound_TotalsStartAtEncryptedZero() (gas: 35825)
+[PASS] test_OpenRound_Validation() (gas: 4660217)
+[PASS] test_OpenRound_WhileOpen_Reverts() (gas: 80155)
+[PASS] test_OpenRound_WithoutApproval_Reverts() (gas: 4971242)
+[PASS] test_Outsider_Reverts() (gas: 37935)
+[PASS] test_Root2VictimCannotUseRoot1() (gas: 26472)
+[PASS] test_Sanitise_255() (gas: 2335618)
+[PASS] test_Sanitise_Nine() (gas: 2335722)
+[PASS] test_Sanitise_Zero() (gas: 2315710)
+[PASS] test_SomeoneElsesProof_Reverts() (gas: 40178)
+[PASS] test_WrongClaimSize_Reverts() (gas: 40112)
+Suite result: ok. 31 passed; 0 failed; 0 skipped; finished in 5.65s (8.71s CPU time)
+
+Ran 20 tests for test/ExitFairLifecycle.t.sol:ExitFairLifecycleTest
+[PASS] test_BatchedSettle_ExactlyOnce() (gas: 11193791)
+[PASS] test_CloseRound_BeforeDeadline_Reverts() (gas: 6505306)
+[PASS] test_CloseRound_NoRound_Reverts() (gas: 35067)
+[PASS] test_CloseRound_OnlyWinnerPublic() (gas: 7585798)
+[PASS] test_CloseRound_PriceCapLimitsWinner() (gas: 10484307)
+[PASS] test_Constructor_RejectsRateNot1() (gas: 6366543)
+[PASS] test_EveryParticipantGetsTransfer_IdenticalLogShape() (gas: 12021757)
+[PASS] test_FinalizePrice_BadProof_Reverts() (gas: 7302963)
+[PASS] test_FinalizePrice_BeforeClose_Reverts() (gas: 6486253)
+[PASS] test_FinalizePrice_ProofForOtherHandle_Reverts() (gas: 18186556)
+[PASS] test_FinalizePrice_WrongCleartext_Reverts() (gas: 7302943)
+[PASS] test_HasEverJoined_PersistsAcrossRounds() (gas: 15071630)
+[PASS] test_InsufficientBalance_ClaimNotZeroed() (gas: 15224961)
+[PASS] test_LateJoinerNewRoot_ExistingUnchanged() (gas: 21840882)
+[PASS] test_NoClear_BudgetRollsOver() (gas: 16210683)
+[PASS] test_OpenRound_WrapsBudget() (gas: 831190)
+[PASS] test_Round1_FullFiveVictims() (gas: 10868392)
+[PASS] test_Round2_RebuildAndHigherPrice() (gas: 20263183)
+[PASS] test_SettleBatch_ZeroAndWrongState_Revert() (gas: 7443527)
+[PASS] test_UnderFive_CancelsThenNextRoundClears() (gas: 10994364)
+Suite result: ok. 20 passed; 0 failed; 0 skipped; finished in 5.65s (3.90s CPU time)
+
+Ran 4 test suites in 5.65s (22.58s CPU time): 82 tests passed, 0 failed, 0 skipped (82 total tests)

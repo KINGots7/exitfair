@@ -28,7 +28,7 @@ const acl = new ethers.Contract("0x9Adac873Ae2f737AF011f0778305Cff0B220ac36", ["
 const acls = {};
 for (const [n,j] of Object.entries(st.joins)) {
   const mb = await c.minBucketOf(j.address); const rcl = await c.remainingClaimOf(j.address);
-  acls[n] = { hasJoined: await c.hasJoined(1, j.address),
+  acls[n] = { hasEverJoined: await c.hasEverJoined(j.address),
     minBucket: [await acl.isAllowed(mb, C), await acl.isAllowed(mb, j.address), await acl.isAllowed(mb, st.joins.victim_ben.address===j.address?st.joins.victim_ada.address:st.joins.victim_ben.address), await acl.isAllowed(mb, "0xf653f189B94F1751C8FcB0BC9a656A32f9557326"), await acl.isAllowedForDecryption(mb)],
     remaining: [await acl.isAllowed(rcl, C), await acl.isAllowed(rcl, j.address), await acl.isAllowed(rcl, "0xf653f189B94F1751C8FcB0BC9a656A32f9557326"), await acl.isAllowedForDecryption(rcl)] };
 }

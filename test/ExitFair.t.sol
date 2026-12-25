@@ -1,172 +1,24 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity ^0.8.27;
 
-import {console} from "forge-std/console.sol";
 import {Vm} from "forge-std/Vm.sol";
-import {TestFhevm} from "@fhevm/forge/TestFhevm.sol";
-import {FhevmHCUMeter} from "@fhevm/forge/IFhevm.sol";
-import {IACL} from "@fhevm/forge/interfaces/IACL.sol";
-import {ICleartextErrors} from "@fhevm/forge/ICleartextErrors.sol";
 import {euint8, euint64, externalEuint8} from "encrypted-types/EncryptedTypes.sol";
+import {IERC7984ERC20Wrapper} from "@openzeppelin/confidential-contracts/interfaces/IERC7984ERC20Wrapper.sol";
 
+import {IERC20Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
 import {ExitFair} from "../src/ExitFair.sol";
+import {IInputVerifier} from "@fhevm/forge/interfaces/IInputVerifier.sol";
+import {ExitFairBase, TestMerkle, ISignerSet} from "./ExitFairBase.t.sol";
 
-/// @dev Minimal OpenZeppelin-compatible Merkle tree (commutative keccak pair hash, double-hashed leaves).
-library TestMerkle {
-    function leaf(address account, uint64 claimSize) internal pure returns (bytes32) {
-        return keccak256(bytes.concat(keccak256(abi.encode(account, claimSize))));
-    }
-
-    function _hashPair(bytes32 a, bytes32 b) private pure returns (bytes32) {
-        return a < b ? keccak256(abi.encode(a, b)) : keccak256(abi.encode(b, a));
-    }
-
-    /// @dev Root of a binary tree built layer by layer; an odd last node is promoted unchanged.
-    function root(bytes32[] memory leaves) internal pure returns (bytes32) {
-        bytes32[] memory layer = leaves;
-        while (layer.length > 1) {
-            layer = _nextLayer(layer);
-        }
-        return layer[0];
-    }
-
-    function proof(bytes32[] memory leaves, uint256 index) internal pure returns (bytes32[] memory out) {
-        bytes32[] memory tmp = new bytes32[](32);
-        uint256 n;
-        bytes32[] memory layer = leaves;
-        while (layer.length > 1) {
-            uint256 sibling = index ^ 1;
-            if (sibling < layer.length) tmp[n++] = layer[sibling];
-            layer = _nextLayer(layer);
-            index /= 2;
-        }
-        out = new bytes32[](n);
-        for (uint256 i = 0; i < n; ++i) {
-            out[i] = tmp[i];
-        }
-    }
-
-    function _nextLayer(bytes32[] memory layer) private pure returns (bytes32[] memory next) {
-        next = new bytes32[]((layer.length + 1) / 2);
-        for (uint256 i = 0; i < next.length; ++i) {
-            uint256 l = 2 * i;
-            next[i] = l + 1 < layer.length ? _hashPair(layer[l], layer[l + 1]) : layer[l];
-        }
-    }
-}
-
-contract ExitFairTest is TestFhevm {
-    // Claim sizes in $0.0001 units.
-    uint64 internal constant ADA_CLAIM = 20_000_000; // $2,000
-    uint64 internal constant BEN_CLAIM = 10_000_000; // $1,000
-    uint64 internal constant CHI_CLAIM = 30_000_000; // $3,000
-    uint64 internal constant DEE_CLAIM = 5_000_000; // $500
-    uint64 internal constant EVE_CLAIM = 7_000_000; // $700
-    uint64 internal constant FAY_CLAIM = 4_000_000; // $400
-    uint64 internal constant GUS_CLAIM = ADA_CLAIM; // same claim as Ada, used for the event-leak comparison
-
-    // Live BSC Testnet HCULimit v0.5.0 (0x7bDfa66E82659de3e47C6bc69E97B82f7142441E).
-    uint256 internal constant MAX_HCU_PER_TX = 20_000_000;
-    uint256 internal constant MAX_HCU_DEPTH_PER_TX = 5_000_000;
-
-    ExitFair internal exitFair;
-    IACL internal acl;
-
-    address internal fund;
-    uint256 internal fundKey;
-    address internal outsider;
-    uint256 internal outsiderKey;
-
-    address[] internal victims;
-    uint256[] internal victimKeys;
-    uint64[] internal claims;
-    bytes32[] internal leaves;
-    bytes32 internal merkleRoot;
-
-    uint256 internal constant ADA = 0;
-    uint256 internal constant BEN = 1;
-    uint256 internal constant CHI = 2;
-    uint256 internal constant DEE = 3;
-    uint256 internal constant EVE = 4;
-    uint256 internal constant FAY = 5;
-    uint256 internal constant GUS = 6;
-
+/// @notice Step 1 join() tests, adapted to Step 2 (one join per victim ever, constructor with cUSDC, budget arg).
+contract ExitFairJoinTest is ExitFairBase {
     uint64 internal deadline;
 
     function setUp() public override {
         super.setUp();
-        (fund, fundKey) = makeAddrAndKey("fund");
-        (outsider, outsiderKey) = makeAddrAndKey("outsider");
-
-        _addVictim("ada", ADA_CLAIM);
-        _addVictim("ben", BEN_CLAIM);
-        _addVictim("chi", CHI_CLAIM);
-        _addVictim("dee", DEE_CLAIM);
-        _addVictim("eve", EVE_CLAIM);
-        _addVictim("fay", FAY_CLAIM);
-        _addVictim("gus", GUS_CLAIM);
-        merkleRoot = TestMerkle.root(leaves);
-
-        acl = IACL(fhevm.protocol().acl);
-        exitFair = new ExitFair(fund);
-
         deadline = uint64(block.timestamp + 7 days);
         vm.prank(fund);
-        exitFair.openRound(merkleRoot, 8, deadline);
-    }
-
-    // ---------------------------------------------------------------------------------------------
-    // Helpers
-    // ---------------------------------------------------------------------------------------------
-
-    function _addVictim(string memory label, uint64 claimSize) internal {
-        (address a, uint256 k) = makeAddrAndKey(label);
-        victims.push(a);
-        victimKeys.push(k);
-        claims.push(claimSize);
-        leaves.push(TestMerkle.leaf(a, claimSize));
-    }
-
-    function _proof(uint256 i) internal view returns (bytes32[] memory) {
-        return TestMerkle.proof(leaves, i);
-    }
-
-    function _join(uint256 i, uint8 minBucket) internal {
-        address v = victims[i];
-        bytes32[] memory p = _proof(i);
-        (externalEuint8 enc, bytes memory inputProof) = encryptUint8(minBucket, address(exitFair), v);
-        vm.prank(v);
-        exitFair.join(claims[i], p, enc, inputProof);
-    }
-
-    /// @dev Contract-side view of all 8 totals (the contract is the only ACL holder; plaintextOf reads the
-    ///      cleartext stack directly, which is how the contract's own later FHE ops would see them).
-    function _totals() internal returns (uint64[9] memory t) {
-        uint256 r = exitFair.currentRoundId();
-        for (uint8 b = 1; b <= 8; ++b) {
-            euint64 h = exitFair.bucketTotal(r, b);
-            assertTrue(acl.isAllowed(euint64.unwrap(h), address(exitFair)), "contract must hold bucket total");
-            t[b] = plaintextOf(h);
-        }
-    }
-
-    // External wrappers so vm.expectRevert targets exactly the framework's decryption call.
-    function extDecrypt8(euint8 h, uint256 key) external returns (uint8) {
-        return decrypt(h, address(exitFair), key);
-    }
-
-    function extDecrypt64(euint64 h, uint256 key) external returns (uint64) {
-        return decrypt(h, address(exitFair), key);
-    }
-
-    function extDecryptPublic64(euint64 h) external returns (uint64) {
-        return decryptPublic(h);
-    }
-
-    function _expectUserDenied(bytes32 handle, address user) internal {
-        vm.expectRevert(
-            abi.encodeWithSelector(ICleartextErrors.CleartextErrorUserNotAuthorizedForDecrypt.selector, handle, user)
-        );
+        exitFair.openRound(root1, 8, deadline, 0);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -187,6 +39,10 @@ contract ExitFairTest is TestFhevm {
         }
         assertEq(t[8], 60_000_000, "b8");
         assertEq(exitFair.participants(1), 3);
+        assertEq(exitFair.participantCount(), 3);
+        assertEq(exitFair.participantList(0), victims[ADA]);
+        assertEq(exitFair.participantList(2), victims[CHI]);
+        assertEq(exitFair.totalClaimUnits(), 60_000_000);
     }
 
     function test_OpenRound_TotalsStartAtEncryptedZero() public {
@@ -194,6 +50,7 @@ contract ExitFairTest is TestFhevm {
         for (uint8 b = 1; b <= 8; ++b) {
             assertEq(t[b], 0);
         }
+        assertEq(_budget(), 0, "no budget added");
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -210,9 +67,9 @@ contract ExitFairTest is TestFhevm {
         for (uint8 b = 1; b <= 8; ++b) {
             assertEq(afterT[b], before[b], "invalid minimum must add 0 to every bucket");
         }
-        assertEq(decrypt(exitFair.minBucketOf(victims[i]), address(exitFair), victimKeys[i]), 255, "stored as 255");
-        assertEq(decrypt(exitFair.remainingClaimOf(victims[i]), address(exitFair), victimKeys[i]), claims[i]);
-        assertTrue(exitFair.hasJoined(1, victims[i]));
+        assertEq(_min(i), 255, "stored as 255");
+        assertEq(_rem(i), claims[i]);
+        assertTrue(exitFair.hasEverJoined(victims[i]));
     }
 
     function test_Sanitise_Zero() public {
@@ -220,7 +77,7 @@ contract ExitFairTest is TestFhevm {
     }
 
     function test_Sanitise_Nine() public {
-        _assertSanitised(EVE, 9);
+        _assertSanitised(ELI, 9);
     }
 
     function test_Sanitise_255() public {
@@ -239,7 +96,7 @@ contract ExitFairTest is TestFhevm {
         for (uint8 b = 1; b <= 8; ++b) {
             assertEq(t[b], b >= submitted ? BEN_CLAIM : 0);
         }
-        assertEq(decrypt(exitFair.minBucketOf(victims[BEN]), address(exitFair), victimKeys[BEN]), submitted);
+        assertEq(_min(BEN), submitted);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -251,8 +108,9 @@ contract ExitFairTest is TestFhevm {
         bytes32[] memory p = _proof(ADA);
         (externalEuint8 enc, bytes memory inputProof) = encryptUint8(5, address(exitFair), victims[ADA]);
         vm.prank(victims[ADA]);
-        vm.expectRevert(abi.encodeWithSelector(ExitFair.AlreadyJoined.selector, uint256(1), victims[ADA]));
+        vm.expectRevert(abi.encodeWithSelector(ExitFair.AlreadyJoined.selector, victims[ADA]));
         exitFair.join(ADA_CLAIM, p, enc, inputProof);
+        assertEq(exitFair.participantCount(), 1, "pushed once");
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -260,7 +118,6 @@ contract ExitFairTest is TestFhevm {
     // ---------------------------------------------------------------------------------------------
 
     function test_SomeoneElsesProof_Reverts() public {
-        // Ben replays Ada's valid (address, claim, proof) triple.
         bytes32[] memory p = _proof(ADA);
         (externalEuint8 enc, bytes memory inputProof) = encryptUint8(2, address(exitFair), victims[BEN]);
         vm.prank(victims[BEN]);
@@ -269,7 +126,6 @@ contract ExitFairTest is TestFhevm {
     }
 
     function test_WrongClaimSize_Reverts() public {
-        // Ada uses her own proof but inflates her claim.
         bytes32[] memory p = _proof(ADA);
         (externalEuint8 enc, bytes memory inputProof) = encryptUint8(2, address(exitFair), victims[ADA]);
         vm.prank(victims[ADA]);
@@ -297,7 +153,6 @@ contract ExitFairTest is TestFhevm {
     }
 
     function test_Outsider_Reverts() public {
-        // Outsider tries Ada's proof and claim, and an arbitrary claim with an empty proof.
         bytes32[] memory p = _proof(ADA);
         (externalEuint8 enc, bytes memory inputProof) = encryptUint8(2, address(exitFair), outsider);
         vm.prank(outsider);
@@ -307,58 +162,58 @@ contract ExitFairTest is TestFhevm {
         vm.prank(outsider);
         vm.expectRevert(ExitFair.InvalidProof.selector);
         exitFair.join(1_000_000, new bytes32[](0), enc, inputProof);
-        assertEq(exitFair.participants(1), 0);
+        assertEq(exitFair.participantCount(), 0);
+    }
+
+    function test_Root2VictimCannotUseRoot1() public {
+        // Hal is only listed in root 2; round 1 uses root 1.
+        bytes32[] memory p = _proof2(HAL);
+        (externalEuint8 enc, bytes memory inputProof) = encryptUint8(2, address(exitFair), victims[HAL]);
+        vm.prank(victims[HAL]);
+        vm.expectRevert(ExitFair.InvalidProof.selector);
+        exitFair.join(HAL_CLAIM, p, enc, inputProof);
     }
 
     function test_CrossWalletEncryptedInput_Reverts() public {
-        // Ben submits his own valid (claim, proof) but replays an encrypted minimum bound to Ada.
-        uint256 round = exitFair.currentRoundId();
-        uint256 participantsBefore = exitFair.participants(round);
+        // Ben submits his own valid (claim, proof) but replays an encrypted minimum bound to Ada. The input proof's
+        // coprocessor signature covers (handles, contract, user = Ada); the InputVerifier rebuilds the EIP-712
+        // digest with user = Ben, recovers a different address and reverts InvalidSigner(recovered).
         (externalEuint8 enc, bytes memory inputProof) = encryptUint8(2, address(exitFair), victims[ADA]);
         bytes32[] memory p = _proof(BEN);
+        bytes memory callData = abi.encodeCall(ExitFair.join, (BEN_CLAIM, p, enc, inputProof));
+
+        bytes memory err = _revertData(address(exitFair), victims[BEN], callData);
+        address recovered = _decodeAddressError(err, IInputVerifier.InvalidSigner.selector);
+        ISignerSet iv = _inputVerifier();
+        assertFalse(iv.isSigner(recovered), "recovered address is NOT a coprocessor signer");
+        assertTrue(recovered != address(0));
+
+        // Replay with the EXACT revert data (selector + recovered signer).
         vm.prank(victims[BEN]);
-        vm.expectRevert();
+        vm.expectRevert(abi.encodeWithSelector(IInputVerifier.InvalidSigner.selector, recovered));
         exitFair.join(BEN_CLAIM, p, enc, inputProof);
-        assertFalse(exitFair.hasJoined(round, victims[BEN]), "ben must not be joined");
-        assertEq(exitFair.participants(round), participantsBefore, "participants unchanged");
+
+        // Control: the same input submitted by Ada (the bound user) is accepted.
+        bytes32[] memory pa = _proof(ADA);
+        vm.prank(victims[ADA]);
+        exitFair.join(ADA_CLAIM, pa, enc, inputProof);
+
+        assertFalse(exitFair.hasEverJoined(victims[BEN]), "ben must not be joined");
+        assertEq(exitFair.participantCount(), 1, "only Ada joined");
     }
 
     // ---------------------------------------------------------------------------------------------
     // 5. ACL privacy
     // ---------------------------------------------------------------------------------------------
 
-    function test_ACL_BucketTotals_ContractOnly() public {
+    function test_ACL_BucketTotalsAndBudget_ContractOnly() public {
         _join(ADA, 2);
         _join(BEN, 4);
         _join(CHI, 8);
-
         for (uint8 b = 1; b <= 8; ++b) {
-            euint64 h = exitFair.bucketTotal(1, b);
-            bytes32 raw = euint64.unwrap(h);
-            assertTrue(acl.isAllowed(raw, address(exitFair)), "contract allowed");
-            assertFalse(acl.isAllowed(raw, fund), "fund NOT allowed");
-            assertFalse(acl.isAllowed(raw, outsider), "outsider NOT allowed");
-            for (uint256 i = 0; i < victims.length; ++i) {
-                assertFalse(acl.isAllowed(raw, victims[i]), "victim NOT allowed");
-            }
-            assertFalse(acl.isAllowedForDecryption(raw), "NOT publicly decryptable");
+            _assertContractOnly(exitFair.bucketTotal(1, b), "bucket total must be contract-only");
         }
-
-        // Framework decryption attempts are refused with the ACL's not-authorised error.
-        euint64 h8 = exitFair.bucketTotal(1, 8);
-        bytes32 raw8 = euint64.unwrap(h8);
-        _expectUserDenied(raw8, fund);
-        this.extDecrypt64(h8, fundKey);
-        for (uint256 i = 0; i < victims.length; ++i) {
-            _expectUserDenied(raw8, victims[i]);
-            this.extDecrypt64(h8, victimKeys[i]);
-        }
-        _expectUserDenied(raw8, outsider);
-        this.extDecrypt64(h8, outsiderKey);
-        vm.expectRevert(
-            abi.encodeWithSelector(ICleartextErrors.CleartextErrorHandleNotAllowedForPublicDecryption.selector, raw8)
-        );
-        this.extDecryptPublic64(h8);
+        _assertContractOnly(exitFair.budgetHandle(), "budget must be contract-only");
     }
 
     function test_ACL_VictimPrivateState() public {
@@ -367,31 +222,20 @@ contract ExitFairTest is TestFhevm {
 
         euint8 adaMin = exitFair.minBucketOf(victims[ADA]);
         euint64 adaRem = exitFair.remainingClaimOf(victims[ADA]);
+        assertEq(_min(ADA), 2);
+        assertEq(_rem(ADA), ADA_CLAIM);
 
-        // Ada can user-decrypt her own state.
-        assertEq(decrypt(adaMin, address(exitFair), victimKeys[ADA]), 2);
-        assertEq(decrypt(adaRem, address(exitFair), victimKeys[ADA]), ADA_CLAIM);
-
-        // ACL: only the contract and Ada.
         assertTrue(acl.isAllowed(euint8.unwrap(adaMin), address(exitFair)));
         assertTrue(acl.isAllowed(euint8.unwrap(adaMin), victims[ADA]));
-        assertTrue(acl.isAllowed(euint64.unwrap(adaRem), victims[ADA]));
+        assertFalse(acl.isAllowedForDecryption(euint8.unwrap(adaMin)), "minBucket public");
         address[3] memory others = [victims[BEN], fund, outsider];
+        uint256[3] memory otherKeys = [victimKeys[BEN], fundKey, outsiderKey];
         for (uint256 i = 0; i < others.length; ++i) {
             assertFalse(acl.isAllowed(euint8.unwrap(adaMin), others[i]), "minBucket leaked");
-            assertFalse(acl.isAllowed(euint64.unwrap(adaRem), others[i]), "remainingClaim leaked");
-        }
-        assertFalse(acl.isAllowedForDecryption(euint8.unwrap(adaMin)), "minBucket public");
-        assertFalse(acl.isAllowedForDecryption(euint64.unwrap(adaRem)), "remainingClaim public");
-
-        // Another victim, the fund and an outsider cannot user-decrypt Ada's minimum.
-        uint256[3] memory otherKeys = [victimKeys[BEN], fundKey, outsiderKey];
-        for (uint256 i = 0; i < otherKeys.length; ++i) {
             _expectUserDenied(euint8.unwrap(adaMin), others[i]);
             this.extDecrypt8(adaMin, otherKeys[i]);
-            _expectUserDenied(euint64.unwrap(adaRem), others[i]);
-            this.extDecrypt64(adaRem, otherKeys[i]);
         }
+        _assertVictimOnly64(adaRem, ADA, "remainingClaim must be victim-only");
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -407,30 +251,22 @@ contract ExitFairTest is TestFhevm {
         exitFair.join(ADA_CLAIM, p, enc, inputProof);
     }
 
-    function _joinAndCaptureLogs(uint256 i, uint8 minBucket) internal returns (Vm.Log[] memory mine) {
+    function _joinAndCaptureLogs(uint256 i, uint8 minBucket) internal returns (Vm.Log[] memory all) {
         address v = victims[i];
         bytes32[] memory p = _proof(i);
         (externalEuint8 enc, bytes memory inputProof) = encryptUint8(minBucket, address(exitFair), v);
         vm.recordLogs();
         vm.prank(v);
         exitFair.join(claims[i], p, enc, inputProof);
-        Vm.Log[] memory all = vm.getRecordedLogs();
-        uint256 n;
-        for (uint256 j = 0; j < all.length; ++j) {
-            if (all[j].emitter == address(exitFair)) ++n;
-        }
-        mine = new Vm.Log[](n);
-        n = 0;
-        for (uint256 j = 0; j < all.length; ++j) {
-            if (all[j].emitter == address(exitFair)) mine[n++] = all[j];
-        }
+        all = vm.getRecordedLogs();
     }
 
     function test_JoinedEvent_IdenticalForBucket2And8() public {
-        Vm.Log[] memory a = _joinAndCaptureLogs(ADA, 2); // Ada: 20_000_000 units, min bucket 2
-        Vm.Log[] memory g = _joinAndCaptureLogs(GUS, 8); // Gus: 20_000_000 units, min bucket 8
+        Vm.Log[] memory aAll = _joinAndCaptureLogs(ADA, 2); // Ada: 20_000_000 units, min bucket 2
+        Vm.Log[] memory gAll = _joinAndCaptureLogs(GUS, 8); // Gus: 20_000_000 units, min bucket 8
+        Vm.Log[] memory a = _exitFairLogs(aAll);
+        Vm.Log[] memory g = _exitFairLogs(gAll);
 
-        // Exactly one log from ExitFair per join: Joined(roundId, victim, claimSize).
         assertEq(a.length, 1, "ada: exactly one ExitFair log");
         assertEq(g.length, 1, "gus: exactly one ExitFair log");
         bytes32 sig = keccak256("Joined(uint256,address,uint64)");
@@ -443,15 +279,18 @@ contract ExitFairTest is TestFhevm {
         }
         assertEq(a[0].topics[2], bytes32(uint256(uint160(victims[ADA]))));
         assertEq(g[0].topics[2], bytes32(uint256(uint160(victims[GUS]))));
-
-        // Nothing depending on the minimum: same signature, same round topic, byte-identical data.
-        assertEq(a[0].topics[0], g[0].topics[0]);
-        assertEq(a[0].topics[1], g[0].topics[1]);
         assertEq(keccak256(a[0].data), keccak256(g[0].data));
+
+        // The whole transaction (FHEVM executor + ACL logs included) has the same shape for both minimums.
+        assertEq(aAll.length, gAll.length, "same total log count");
+        for (uint256 j = 0; j < aAll.length; ++j) {
+            assertEq(aAll[j].emitter, gAll[j].emitter, "same emitter sequence");
+            assertEq(aAll[j].topics[0], gAll[j].topics[0], "same event sequence");
+        }
     }
 
     // ---------------------------------------------------------------------------------------------
-    // 7. Round state
+    // 7. Round state & openRound validation
     // ---------------------------------------------------------------------------------------------
 
     function test_JoinAfterDeadline_Reverts() public {
@@ -464,7 +303,7 @@ contract ExitFairTest is TestFhevm {
     }
 
     function test_JoinNoRound_Reverts() public {
-        ExitFair fresh = new ExitFair(fund);
+        ExitFair fresh = new ExitFair(fund, IERC7984ERC20Wrapper(address(cusdc)));
         bytes32[] memory p = _proof(ADA);
         (externalEuint8 enc, bytes memory inputProof) = encryptUint8(2, address(fresh), victims[ADA]);
         vm.prank(victims[ADA]);
@@ -472,50 +311,108 @@ contract ExitFairTest is TestFhevm {
         fresh.join(ADA_CLAIM, p, enc, inputProof);
     }
 
-    function test_OpenRound_OnlyFund() public {
+    function test_JoinAfterClose_Reverts() public {
+        _join(ADA, 2);
         vm.warp(deadline);
+        exitFair.closeRound(); // 1 participant -> cancelled
+        bytes32[] memory p = _proof(BEN);
+        (externalEuint8 enc, bytes memory inputProof) = encryptUint8(2, address(exitFair), victims[BEN]);
+        vm.prank(victims[BEN]);
+        vm.expectRevert(
+            abi.encodeWithSelector(ExitFair.WrongRoundState.selector, uint256(1), ExitFair.RoundState.Cancelled)
+        );
+        exitFair.join(BEN_CLAIM, p, enc, inputProof);
+    }
+
+    function test_Constructor_Validation() public {
+        vm.expectRevert(ExitFair.ZeroAddress.selector);
+        new ExitFair(address(0), IERC7984ERC20Wrapper(address(cusdc)));
+        vm.expectRevert(ExitFair.ZeroAddress.selector);
+        new ExitFair(fund, IERC7984ERC20Wrapper(address(0)));
+        assertEq(address(exitFair.cUSDC()), address(cusdc));
+        assertEq(address(exitFair.usdc()), address(usdc));
+        assertEq(exitFair.fund(), fund);
+    }
+
+    function test_OpenRound_OnlyFund() public {
         vm.prank(outsider);
         vm.expectRevert(ExitFair.NotFund.selector);
-        exitFair.openRound(merkleRoot, 8, deadline + 1 days);
+        exitFair.openRound(root1, 8, deadline + 1 days, 0);
     }
 
     function test_OpenRound_Validation() public {
-        vm.warp(deadline);
+        ExitFair fresh = new ExitFair(fund, IERC7984ERC20Wrapper(address(cusdc)));
         vm.startPrank(fund);
         vm.expectRevert(abi.encodeWithSelector(ExitFair.InvalidPriceCap.selector, uint8(0)));
-        exitFair.openRound(merkleRoot, 0, deadline + 1 days);
+        fresh.openRound(root1, 0, deadline, 0);
         vm.expectRevert(abi.encodeWithSelector(ExitFair.InvalidPriceCap.selector, uint8(9)));
-        exitFair.openRound(merkleRoot, 9, deadline + 1 days);
-        vm.expectRevert(abi.encodeWithSelector(ExitFair.InvalidDeadline.selector, deadline));
-        exitFair.openRound(merkleRoot, 8, deadline);
+        fresh.openRound(root1, 9, deadline, 0);
+        vm.expectRevert(abi.encodeWithSelector(ExitFair.InvalidDeadline.selector, uint64(block.timestamp)));
+        fresh.openRound(root1, 8, uint64(block.timestamp), 0);
         vm.expectRevert(ExitFair.InvalidMerkleRoot.selector);
-        exitFair.openRound(bytes32(0), 8, deadline + 1 days);
+        fresh.openRound(bytes32(0), 8, deadline, 0);
         vm.stopPrank();
     }
 
     function test_OpenRound_WhileOpen_Reverts() public {
         vm.prank(fund);
-        vm.expectRevert(abi.encodeWithSelector(ExitFair.RoundStillOpen.selector, uint256(1)));
-        exitFair.openRound(merkleRoot, 8, deadline + 1 days);
+        vm.expectRevert(
+            abi.encodeWithSelector(ExitFair.PreviousRoundNotDone.selector, uint256(1), ExitFair.RoundState.Open)
+        );
+        exitFair.openRound(root1, 8, deadline + 1 days, 0);
+
+        // Still refused after the deadline while the round has not been closed.
+        vm.warp(deadline + 1);
+        vm.prank(fund);
+        vm.expectRevert(
+            abi.encodeWithSelector(ExitFair.PreviousRoundNotDone.selector, uint256(1), ExitFair.RoundState.Open)
+        );
+        exitFair.openRound(root1, 8, deadline + 1 days, 0);
     }
 
-    function test_SecondRound_FreshTotalsAndJoinFlags() public {
-        _join(ADA, 2);
-        vm.warp(deadline);
+    function test_OpenRound_WithoutApproval_Reverts() public {
+        ExitFair fresh = new ExitFair(fund, IERC7984ERC20Wrapper(address(cusdc)));
         vm.prank(fund);
-        uint256 r2 = exitFair.openRound(merkleRoot, 4, deadline + 7 days);
-        assertEq(r2, 2);
-        assertFalse(exitFair.hasJoined(2, victims[ADA]));
-        assertTrue(exitFair.hasJoined(1, victims[ADA]));
-        uint64[9] memory t = _totals();
-        for (uint8 b = 1; b <= 8; ++b) {
-            assertEq(t[b], 0);
-        }
-        (bytes32 root, uint8 cap, uint64 dl, uint32 count) = exitFair.roundInfo(2);
-        assertEq(root, merkleRoot);
-        assertEq(cap, 4);
-        assertEq(dl, deadline + 7 days);
-        assertEq(count, 0);
+        vm.expectPartialRevert(IERC20Errors.ERC20InsufficientAllowance.selector);
+        fresh.openRound(root1, 8, deadline, 1);
+    }
+
+    function test_OpenRound_BudgetOverflow_Reverts() public {
+        // Cumulative public budget is capped at type(uint64).max (the encrypted budget is a euint64).
+        ExitFair fresh = new ExitFair(fund, IERC7984ERC20Wrapper(address(cusdc)));
+        usdc.mint(fund, type(uint64).max);
+        vm.startPrank(fund);
+        usdc.approve(address(fresh), type(uint256).max);
+        fresh.openRound(root1, 8, deadline, type(uint64).max - 1);
+        vm.warp(deadline);
+        fresh.closeRound(); // 0 participants -> Cancelled
+        vm.expectRevert(ExitFair.BudgetOverflow.selector);
+        fresh.openRound(root1, 8, deadline + 7 days, 2);
+        vm.stopPrank();
+        assertEq(fresh.totalBudgetAdded(), type(uint64).max - 1);
+    }
+
+    function test_Join_ClaimCapExceeded_Reverts() public {
+        ExitFair fresh = new ExitFair(fund, IERC7984ERC20Wrapper(address(cusdc)));
+        uint64 cap = fresh.MAX_TOTAL_CLAIM_UNITS();
+        // Two-leaf tree: outsider with cap + 1 units (rejected), keeper with exactly cap units (accepted).
+        bytes32[] memory lv = new bytes32[](2);
+        lv[0] = TestMerkle.leaf(outsider, cap + 1);
+        lv[1] = TestMerkle.leaf(keeper, cap);
+        vm.prank(fund);
+        fresh.openRound(TestMerkle.root(lv), 8, deadline, 0);
+
+        (externalEuint8 enc, bytes memory inputProof) = encryptUint8(2, address(fresh), outsider);
+        bytes32[] memory p0 = TestMerkle.proof(lv, 0);
+        vm.prank(outsider);
+        vm.expectRevert(ExitFair.ClaimCapExceeded.selector);
+        fresh.join(cap + 1, p0, enc, inputProof);
+
+        (enc, inputProof) = encryptUint8(2, address(fresh), keeper);
+        bytes32[] memory p1 = TestMerkle.proof(lv, 1);
+        vm.prank(keeper);
+        fresh.join(cap, p1, enc, inputProof);
+        assertEq(fresh.totalClaimUnits(), cap);
     }
 
     function test_BucketTotal_InvalidIndex_Reverts() public {
@@ -525,41 +422,10 @@ contract ExitFairTest is TestFhevm {
         exitFair.bucketTotal(1, 9);
     }
 
-    // ---------------------------------------------------------------------------------------------
-    // 8. HCU measurement
-    // ---------------------------------------------------------------------------------------------
-
-    function test_HCU_OneJoin() public {
-        _join(ADA, 2); // warm: buckets already non-trivial
-
-        address v = victims[CHI];
-        bytes32[] memory p = _proof(CHI);
-        (externalEuint8 enc, bytes memory inputProof) = encryptUint8(8, address(exitFair), v);
-
-        resetHCU();
-        vm.prank(v);
-        exitFair.join(CHI_CLAIM, p, enc, inputProof);
-        FhevmHCUMeter memory hcu = lastHCU();
-
-        console.log("join() HCU total (transaction):", hcu.transaction);
-        console.log("join() HCU depth (maxHandle):  ", hcu.maxHandle);
-        console.log("limit HCU per tx:              ", MAX_HCU_PER_TX);
-        console.log("limit HCU depth per tx:        ", MAX_HCU_DEPTH_PER_TX);
-
-        assertGt(hcu.transaction, 0, "meter must register FHE work");
-        assertLt(hcu.transaction, MAX_HCU_PER_TX, "join exceeds BSC Testnet HCU per-tx limit");
-        assertLt(hcu.maxHandle, MAX_HCU_DEPTH_PER_TX, "join exceeds BSC Testnet HCU depth limit");
-    }
-
-    function test_HCU_OpenRound() public {
-        vm.warp(deadline);
-        resetHCU();
-        vm.prank(fund);
-        exitFair.openRound(merkleRoot, 8, deadline + 7 days);
-        FhevmHCUMeter memory hcu = lastHCU();
-        console.log("openRound() HCU total:", hcu.transaction);
-        console.log("openRound() HCU depth:", hcu.maxHandle);
-        assertLt(hcu.transaction, MAX_HCU_PER_TX);
-        assertLt(hcu.maxHandle, MAX_HCU_DEPTH_PER_TX);
+    function test_MaxTotalClaimUnits_Bound() public view {
+        // total * 40 (top price) must fit in uint64 so FHE.mul never wraps.
+        uint256 cap = exitFair.MAX_TOTAL_CLAIM_UNITS();
+        assertLe(cap * 40, type(uint64).max);
+        assertGt((cap + 1) * 40, type(uint64).max);
     }
 }
