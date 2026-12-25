@@ -1,0 +1,277 @@
+{
+  "contract": "0xA8Dba991514db3F901c0D593141ABeF9c5f4de35",
+  "merkle": {
+    "root": "0x24499483c22d0f2a7f0b1ca5f5a35010ecd109f32d8187b347164507142c3143",
+    "leaves": {
+      "victim_ada": {
+        "address": "0xA759141898789Ff43fb73937beA9356b9F60f62D",
+        "claimSize": "20000000",
+        "leaf": "0x6fd382dd5ac0b7897ac82297f663e5da9ee6595d6f0449b315211a1989a6a512",
+        "proof": [
+          "0x4d933d3374e4bae5ae8156cabf8d965c61d2a498c6f2461190e41c7ce43cbddb",
+          "0x6153031cb75d0e0517a5809c09385a93be3deaa050bb54e2cfe7ccf6d1384f7f"
+        ]
+      },
+      "victim_ben": {
+        "address": "0xB5540eEDe7eFcb05D1f3b2E32C09b3F041391ddB",
+        "claimSize": "10000000",
+        "leaf": "0x4d933d3374e4bae5ae8156cabf8d965c61d2a498c6f2461190e41c7ce43cbddb",
+        "proof": [
+          "0x6fd382dd5ac0b7897ac82297f663e5da9ee6595d6f0449b315211a1989a6a512",
+          "0x6153031cb75d0e0517a5809c09385a93be3deaa050bb54e2cfe7ccf6d1384f7f"
+        ]
+      },
+      "victim_dee": {
+        "address": "0x659fdD4Ab2a1d7121c71a0E0BC7F040bA81DCddE",
+        "claimSize": "20000000",
+        "leaf": "0x2b0b659ff8bca6eebf4d8d1b35fd3a02c8a819c9e8f307167d310e81b34a50df",
+        "proof": [
+          "0xf306e624b7d003900b0cf9a6c0adbbf3fb5687613f37d0f5f63bd0792265456f",
+          "0xfc9586160aa662145aacf3f43204ac19bc3dcbd921cff4734d75fa7b9fc01454"
+        ]
+      },
+      "victim_chi": {
+        "address": "0xE7c28bFA19f7Cac87B932B978f3f4c7e9766c4c4",
+        "claimSize": "30000000",
+        "leaf": "0xf306e624b7d003900b0cf9a6c0adbbf3fb5687613f37d0f5f63bd0792265456f",
+        "proof": [
+          "0x2b0b659ff8bca6eebf4d8d1b35fd3a02c8a819c9e8f307167d310e81b34a50df",
+          "0xfc9586160aa662145aacf3f43204ac19bc3dcbd921cff4734d75fa7b9fc01454"
+        ]
+      }
+    }
+  },
+  "joins": {
+    "victim_ada": {
+      "address": "0xA759141898789Ff43fb73937beA9356b9F60f62D",
+      "tx": "0xc898e2594a602165df4af0db882f7631c9a5738bb423cafe5fc0dee8346fd088",
+      "status": 1,
+      "block": 150580575,
+      "gasUsed": "1253117",
+      "est": "1264230",
+      "handle": "0x63bb34e8eac3eef62cfcedc07f76977d5d2f7601b90000000000000000610200",
+      "proofBytes": 230,
+      "encMs": 6133,
+      "bucket": "2",
+      "logs": {
+        "counts": {
+          "FHEVMExecutor": 32,
+          "ACL": 12,
+          "ExitFair": 1
+        },
+        "total": 45,
+        "seq": [
+          "FHEVMExecutor:0xdc370db3",
+          "FHEVMExecutor:0x38c3a63c",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0xe42486b0",
+          "FHEVMExecutor:0x063ccd1b",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0x063ccd1b",
+          "FHEVMExecutor:0x063ccd1b",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "ACL:0xe2e1dece",
+          "ACL:0xe2e1dece",
+          "ACL:0xe2e1dece",
+          "ACL:0xe2e1dece",
+          "ExitFair:0xdcb8a487"
+        ],
+        "joinedData": [
+          {
+            "topics": 3,
+            "data": "0x0000000000000000000000000000000000000000000000000000000001312d00"
+          }
+        ],
+        "gas": 1253117,
+        "calldataBytes": 516,
+        "zeroBytes": 198,
+        "status": "0x1"
+      }
+    },
+    "victim_ben": {
+      "address": "0xB5540eEDe7eFcb05D1f3b2E32C09b3F041391ddB",
+      "tx": "0x6c32f7eba2015aa311c24a1867a0d79bb227b4e3b72ce6d9de65f07116596752",
+      "status": 1,
+      "block": 150580595,
+      "gasUsed": "1267083",
+      "est": "1278306",
+      "handle": "0x36c50c8a362a309e9e3b091aee4b0bca408beb0b0d0000000000000000610200",
+      "proofBytes": 230,
+      "encMs": 4266,
+      "bucket": "4",
+      "logs": {
+        "counts": {
+          "FHEVMExecutor": 32,
+          "ACL": 12,
+          "ExitFair": 1
+        },
+        "total": 45,
+        "seq": [
+          "FHEVMExecutor:0xdc370db3",
+          "FHEVMExecutor:0x38c3a63c",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0xe42486b0",
+          "FHEVMExecutor:0x063ccd1b",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0x063ccd1b",
+          "FHEVMExecutor:0x063ccd1b",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "ACL:0xe2e1dece",
+          "ACL:0xe2e1dece",
+          "ACL:0xe2e1dece",
+          "ACL:0xe2e1dece",
+          "ExitFair:0xdcb8a487"
+        ],
+        "joinedData": [
+          {
+            "topics": 3,
+            "data": "0x0000000000000000000000000000000000000000000000000000000000989680"
+          }
+        ],
+        "gas": 1267083,
+        "calldataBytes": 516,
+        "zeroBytes": 200,
+        "status": "0x1"
+      }
+    },
+    "victim_dee": {
+      "address": "0x659fdD4Ab2a1d7121c71a0E0BC7F040bA81DCddE",
+      "tx": "0x8c841eceec1a27892d8480b3c3331076ff0fd5afb4ea606f062770ddf066a8ed",
+      "status": 1,
+      "block": 150580614,
+      "gasUsed": "1267085",
+      "est": "1278308",
+      "handle": "0x5764e7b1c6368c137c20a44b75288e295a17e2018b0000000000000000610200",
+      "proofBytes": 230,
+      "encMs": 4411,
+      "bucket": "0",
+      "logs": {
+        "counts": {
+          "FHEVMExecutor": 32,
+          "ACL": 12,
+          "ExitFair": 1
+        },
+        "total": 45,
+        "seq": [
+          "FHEVMExecutor:0xdc370db3",
+          "FHEVMExecutor:0x38c3a63c",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0xe42486b0",
+          "FHEVMExecutor:0x063ccd1b",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0x063ccd1b",
+          "FHEVMExecutor:0x063ccd1b",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "FHEVMExecutor:0xdef2e704",
+          "FHEVMExecutor:0x60be9d61",
+          "FHEVMExecutor:0xdb9050d6",
+          "ACL:0xe2e1dece",
+          "ACL:0xe2e1dece",
+          "ACL:0xe2e1dece",
+          "ACL:0xe2e1dece",
+          "ACL:0xe2e1dece",
+          "ExitFair:0xdcb8a487"
+        ],
+        "joinedData": [
+          {
+            "topics": 3,
+            "data": "0x0000000000000000000000000000000000000000000000000000000001312d00"
+          }
+        ],
+        "gas": 1267085,
+        "calldataBytes": 516,
+        "zeroBytes": 199,
+        "status": "0x1"
+      }
+    }
+  }
+}

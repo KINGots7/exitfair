@@ -17,7 +17,6 @@ node_modules/
 # Misc
 .logs/
 .ignore/
-docs/
 
 # Soldeer packages (restored from soldeer.lock via `forge soldeer install`)
 dependencies/

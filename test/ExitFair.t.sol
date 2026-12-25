@@ -310,6 +310,19 @@ contract ExitFairTest is TestFhevm {
         assertEq(exitFair.participants(1), 0);
     }
 
+    function test_CrossWalletEncryptedInput_Reverts() public {
+        // Ben submits his own valid (claim, proof) but replays an encrypted minimum bound to Ada.
+        uint256 round = exitFair.currentRoundId();
+        uint256 participantsBefore = exitFair.participants(round);
+        (externalEuint8 enc, bytes memory inputProof) = encryptUint8(2, address(exitFair), victims[ADA]);
+        bytes32[] memory p = _proof(BEN);
+        vm.prank(victims[BEN]);
+        vm.expectRevert();
+        exitFair.join(BEN_CLAIM, p, enc, inputProof);
+        assertFalse(exitFair.hasJoined(round, victims[BEN]), "ben must not be joined");
+        assertEq(exitFair.participants(round), participantsBefore, "participants unchanged");
+    }
+
     // ---------------------------------------------------------------------------------------------
     // 5. ACL privacy
     // ---------------------------------------------------------------------------------------------
