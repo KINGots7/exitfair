@@ -39,11 +39,11 @@ No test had to be weakened or removed: all 8 required checks are possible with f
 # Step 2 notes (full contract + tests, Foundry only)
 
 Everything below ran in Foundry against fhevm-forge's in-memory cleartext stack. Nothing from Step 2 has been
-deployed to BSC Testnet. 82 tests pass (`reports/forge-test-step2.txt`). HCU figures are in `reports/hcu-step2.txt`.
+deployed to BSC Testnet. 94 tests pass after the token-controls pass below (`reports/forge-test-step2.txt`). HCU figures are in `reports/hcu-step2.txt`.
 
 ## Toolchain
 - `solc_version = "0.8.27"` (needed by OpenZeppelin Confidential Contracts v0.5.3); `evm_version = cancun`,
-  optimizer still off. ExitFair runtime size is 19,568 bytes (EIP-170 limit 24,576).
+  optimizer still off. ExitFair runtime size is 20,187 bytes after the token-controls pass (EIP-170 limit 24,576).
 - Use the Foundry `forge` (`~/.foundry/bin`). On this machine `~/.local/bin/forge` is an unrelated binary that
   shadows it on `PATH`.
 
@@ -163,3 +163,76 @@ highest affordable bucket even when that bucket's volume is 0. Revealing 0 inste
 - `scripts/live-join/live3.mjs`: deploys with `(fund, cUSDC 0xbD87...9e78)` and calls the 4-argument
   `openRound` with `ADDED_BUDGET = 0n`. `analyze3.mjs`: `hasJoined(1, a)` becomes `hasEverJoined(a)`.
   Syntax-checked with `node --check` only. They were not run and made no network calls.
+
+---
+
+## Reviewer round 3: live token controls (pause / denylist), docs, live script
+
+Live facts (read from chain, `reports/live-cusdc-readings.txt`): cUSDCMock proxy `0xbD87...9e78`, implementation
+`0xc220...6795`, owner `0xE3c1...8d17`, `observerCount() = 0`, `observers() = []`, `paused() = false`, `rate() = 1`,
+`isBlocked(ExitFair Step 1) = false`. The live token rejects `confidentialTransfer` when paused or when the sender
+or recipient is blocked.
+
+### Changed
+- `src/ExitFair.sol`
+  - New `ICUSDCControls` interface (`isBlocked(address)`, `paused()`), called on `address(cUSDC)`.
+    `IERC7984ERC20Wrapper` is still used for everything else.
+  - New errors `TokenPaused()` and `ContractBlocked()`. `settleBatch` checks `paused()` then
+    `isBlocked(address(this))` right after the `ZeroBatchSize` / state checks and **before any state write**
+    (the settle cursor included), so a revert leaves zero state change and settlement resumes later.
+  - Per participant: if `isBlocked(v)`, the new `_skipBlocked(v)` sets `lastPayout[v]` to a fresh
+    `FHE.asEuint64(0)` (`allowThis` + `allow(v)`), with no `confidentialTransfer`, and `remainingClaim` and the
+    budget unchanged; `ParticipantSettled` is still emitted and the cursor advances. Everyone else goes through
+    the unchanged `_settleOne`. NatSpec says that blocked status is public on the token, so the different path
+    leaks nothing about a victim's choice. The trust assumptions now cover token owner controls and observers.
+  - **Not changed:** `closeRound` / `finalizePrice` clearing logic (no `FHE.gt`), `rebuildBatch` (blocked victims
+    keep their claim and are carried forward like everyone else), `join`, `openRound`, `MIN_PARTICIPANTS`.
+- `test/mocks/CUSDCMock.sol` (**mock**): `setBlocked(address,bool)` / `isBlocked(address)` and
+  `setPaused(bool)` / `paused()`, test-only setters with no access control (live: owner-only). An `_update`
+  override reverts (`EnforcedPause` / `BlockedAddress(account)`) while paused or if `from` or `to` is blocked.
+  That gates every balance movement: `confidentialTransfer*`, `wrap` (mint), unwrap/burn and `testOnlyBurn`.
+  The revert error names are the mock's own; the live token's exact error selectors were not read.
+- `test/ExitFairBlocklist.t.sol` (new, 9 tests): see the table below.
+- `test/ExitFairHCU.t.sol`: +3 tests (`test_HCU_SettleBatch1_BlockedVictim`, `test_HCU_SettleBatch5_OneBlocked`,
+  `test_HCU_RecommendedBatches_Settle10_Rebuild8`).
+- No existing test needed changing: all 82 earlier tests pass unchanged, including
+  `test_CrossWalletEncryptedInput_Reverts` with its exact `InvalidSigner(address)` error.
+- `README.md`: removed the stale Step 1 scope / "Still to come" list and the old Step 1 function names
+  (`hasJoined`, 3-arg `openRound`, "one join per victim per round"). It now describes the Step 2 functions,
+  recommended batches (settle 10 / rebuild 8), a corrected privacy table (bucket totals and leftover are
+  contract-only *in ExitFair's ACL*), a "Trust & disclosure" section ((a) token observers, with live readings;
+  (b) token owner block/pause and how ExitFair handles it; (c) no withdrawal path for the leftover;
+  (d) `MIN_PARTICIPANTS` counts past exiters), and the app wording "Round price: 40c. Sales volume is private."
+- `scripts/live-join/live-step2.mjs` (new): the full end-to-end live run (see its header). Guarded by
+  `LIVE_CONFIRM=1`. Keys come only from env (`FUND_PRIVATE_KEY`, `VICTIM_PRIVATE_KEYS`) or existing ignored
+  wallet files under `WALLET_DIR`; it never creates or writes keys. **Only `node --check` was run.**
+- Reports regenerated: `forge-test-step2.txt`, `gas-report-step2.txt`, `hcu-step2.txt`.
+
+### Token-controls tests (`test/ExitFairBlocklist.t.sol`)
+"All pay" scenario: Ada b2, Ben b2, Chi b2, Dee encrypted 0, Eli b2, budget $800, which clears at b2 (10c).
+Unblocked payouts are Ada 200M, Ben 100M, Chi 300M, Dee 0, Eli 100M, with 100M leftover.
+
+| Test | Asserted |
+|---|---|
+| `test_Blocked_FirstParticipant_Skipped` / `_MiddleParticipant_` / `_LastParticipant_` (index 0 / 2 / 4) | Everyone else is paid exactly (lastPayout, balance, claim zeroed). The blocked victim's claim is unchanged, lastPayout decrypts to 0 for them and is victim-only, and they have no cUSDC balance handle. Leftover = 100M + their unpaid amount, and equals ExitFair's balance (contract-only). Round 1 is Settled with the cursor at 5. `rebuildBatch(8)` completes; round-2 totals are b1 = 0 and b2..8 = the blocked claim. Round 2 opens (Open) and the leftover rolls over. |
+| `test_Blocked_UnblockedLater_PaidInRound2` | Chi is blocked in round 1 (claim kept, leftover 400M), then unblocked before the round-2 settle. Round 2 clears at b2: Chi gets 300M and the claim is zeroed. Past exiters get 0 and balances are unchanged. Final leftover is 100M. |
+| `test_TokenPaused_SettleReverts_ThenResumes` | After `settleBatch(2)`, pausing makes `settleBatch(10)` revert with exactly the 4-byte `TokenPaused` selector and no logs. Cursor stays 2, state stays Settling, budget handle identical, no payout handles and no transfers for Chi/Dee/Eli. After unpausing, all payouts are exact and the leftover is 100M. |
+| `test_ContractBlocked_SettleReverts_ThenResumes` | Exactly `ContractBlocked` (batch 10 and 1) with zero state change. Paused takes precedence when both apply. After unblocking, all payouts are exact. |
+| `test_Blocked_LogsIdentical_ExiterCandidateVsHolder` | Blocked Ada (would exit at b4) vs blocked Chi (holder): whole-tx logs have the same count, emitter order and topic0 sequence, with zero cUSDC logs. Ben, between them, is paid normally. |
+| `test_Blocked_NoConfidentialTransferEventForBlockedVictim` | No `ConfidentialTransfer` for a blocked victim; the next participant gets exactly one. |
+| `test_Mock_TokenRejectsPausedAndBlockedTransfers` | Mock fidelity: a transfer to a blocked recipient, from a blocked sender, or while paused reverts with the mock's error. `openRound` with a budget reverts while paused, because the wrap is gated. |
+
+### HCU after the change (`reports/hcu-step2.txt`)
+- The non-blocked path is unchanged: settleBatch(1) 1,568,096 / depth 827,000; settleBatch(5) 7,840,352 / 1,695,000.
+- Blocked victim: settleBatch(1) 64 / 32 (one trivial encrypt). settleBatch(5) with 1 of 5 blocked: 6,272,320 / 1,478,000.
+- Recommended: settleBatch(10) 15,680,672 / 2,780,000; rebuildBatch(8) 17,600,032 / 1,409,000. Both are under
+  20,000,000 / 5,000,000. The `paused` / `isBlocked` calls are plain view calls (0 HCU, some extra gas per participant).
+
+### Skipped / not done
+- Nothing was deployed, broadcast or run against the network. `live-step2.mjs` needs a 5th victim wallet
+  (`victim_eli`); the existing wallet directory has 4. The script refuses to create keys, so that wallet must be
+  created by hand.
+- Token observers are not modelled in the mock; they are only disclosed (live `observerCount() = 0`).
+- The "everyone encrypted 0 reveals the cap" behaviour is unchanged (frozen rule). The app wording avoids
+  "cleared" / "sold".
+- Deploy script `script/DeployExitFair.s.sol` is unchanged (the constructor signature is unchanged).

@@ -8,6 +8,14 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {IERC7984ERC20Wrapper} from "@openzeppelin/confidential-contracts/interfaces/IERC7984ERC20Wrapper.sol";
 
+/// @notice Extra controls exposed by the live cUSDCMock (BSC Testnet): an owner-managed denylist and a global
+///         pause. The live token rejects confidentialTransfer when paused or when the sender or recipient is
+///         blocked, so ExitFair checks these public flags before paying.
+interface ICUSDCControls {
+    function isBlocked(address account) external view returns (bool);
+    function paused() external view returns (bool);
+}
+
 /// @title ExitFair - confidential uniform-price early exit for hack-recovery claims (Step 2: full round lifecycle)
 /// @notice Hack victims sell their recovery claim early to a recovery fund at ONE shared (uniform) price, without
 ///         revealing their minimum acceptable price or whether they exited.
@@ -48,6 +56,11 @@ import {IERC7984ERC20Wrapper} from "@openzeppelin/confidential-contracts/interfa
 ///         - Small rounds leak clues: the public winning bucket + public claims + public budget can narrow down
 ///           individual choices. MIN_PARTICIPANTS = 5 mitigates but does not eliminate this.
 ///         - The cUSDC wrapper (rate 1) and the FHEVM/KMS stack are trusted.
+///         - The cUSDC token owner can pause transfers or block addresses. A paused token or a blocked ExitFair
+///           makes settleBatch revert with no state change (settlement resumes once resolved); a blocked victim
+///           is skipped (claim kept, lastPayout = encrypted 0) and carried into the next round.
+///         - cUSDC token observers (if any are configured on the token) can decrypt every balance and transfer
+///           amount, including payouts and ExitFair's own balance (= leftover budget).
 contract ExitFair is ZamaMultiChainConfig {
     using SafeERC20 for IERC20;
 
@@ -157,7 +170,8 @@ contract ExitFair is ZamaMultiChainConfig {
     /// @notice The encrypted winner was computed and made publicly decryptable.
     event RoundClosed(uint256 indexed roundId, euint8 winnerHandle);
     event PriceFinalized(uint256 indexed roundId, uint8 winningBucket);
-    /// @notice Emitted identically for EVERY participant in settleBatch (exiters, holders, past exiters).
+    /// @notice Emitted identically for EVERY participant in settleBatch (exiters, holders, past exiters, and
+    ///         victims skipped because they are publicly blocked on the token).
     event ParticipantSettled(uint256 indexed roundId, address indexed victim);
     event RoundSettled(uint256 indexed roundId);
     event RebuildProgress(uint256 indexed nextRoundId, uint256 cursor, uint256 total);
@@ -182,6 +196,8 @@ contract ExitFair is ZamaMultiChainConfig {
     error InvalidWinningBucket(uint8 bucket);
     error ZeroBatchSize();
     error RebuildAlreadyComplete(uint256 roundId);
+    error TokenPaused();
+    error ContractBlocked();
 
     modifier onlyFund() {
         if (msg.sender != fund) revert NotFund();
@@ -403,14 +419,24 @@ contract ExitFair is ZamaMultiChainConfig {
     }
 
     /// @notice Pays the next `maxCount` participants at the public winning price. Permissionless.
-    /// @dev EVERY participant goes through the identical FHE path and receives a confidentialTransfer (holders and
-    ///      past exiters receive an encrypted 0). A claim is zeroed only if the amount actually sent equals the
-    ///      amount owed. The cursor advances before any external call, so no one can be paid twice.
+    /// @dev EVERY non-blocked participant goes through the identical FHE path and receives a confidentialTransfer
+    ///      (holders and past exiters receive an encrypted 0). A claim is zeroed only if the amount actually sent
+    ///      equals the amount owed. The cursor advances before any external call, so no one can be paid twice.
+    ///      TOKEN CONTROLS. If the cUSDC token is paused, or ExitFair itself is blocked on it, the call reverts
+    ///      (TokenPaused / ContractBlocked) before ANY state write, so settlement simply resumes later.
+    ///      A victim blocked on the token is skipped: no transfer, remainingClaim and budget unchanged,
+    ///      lastPayout = a fresh encrypted 0 (victim-readable), ParticipantSettled still emitted; rebuildBatch
+    ///      carries their claim into the next round. Blocked status is PUBLIC on the token, so taking a different
+    ///      code path for a blocked victim reveals nothing about their encrypted minimum or whether they would exit.
     function settleBatch(uint256 maxCount) external {
         if (maxCount == 0) revert ZeroBatchSize();
         uint256 roundId = currentRoundId;
         Round storage r = _rounds[roundId];
         if (roundId == 0 || r.state != RoundState.Settling) revert WrongRoundState(roundId, r.state);
+
+        ICUSDCControls controls = ICUSDCControls(address(cUSDC));
+        if (controls.paused()) revert TokenPaused();
+        if (controls.isBlocked(address(this))) revert ContractBlocked();
 
         uint256 len = participantList.length;
         uint256 start = r.settleCursor;
@@ -425,7 +451,11 @@ contract ExitFair is ZamaMultiChainConfig {
 
         for (uint256 i = start; i < end; ++i) {
             address v = participantList[i];
-            budget = _settleOne(v, winning, cents, zero, budget);
+            if (controls.isBlocked(v)) {
+                _skipBlocked(v);
+            } else {
+                budget = _settleOne(v, winning, cents, zero, budget);
+            }
             emit ParticipantSettled(roundId, v);
         }
         _budget = budget;
@@ -498,6 +528,15 @@ contract ExitFair is ZamaMultiChainConfig {
         budget = FHE.sub(budget, sent);
         FHE.allowThis(budget); // contract-only
         return budget;
+    }
+
+    /// @dev A victim blocked on the cUSDC token cannot receive a transfer (the live token would revert). Their
+    ///      claim and the budget are left untouched and lastPayout becomes a fresh encrypted 0 for them to read.
+    function _skipBlocked(address v) private {
+        euint64 none = FHE.asEuint64(0);
+        FHE.allowThis(none);
+        FHE.allow(none, v);
+        _lastPayout[v] = none;
     }
 
     /// @dev Imports the encrypted minimum and sanitises it: valid range is 1..8, anything else => NEVER_EXIT.

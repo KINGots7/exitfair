@@ -1,0 +1,15 @@
+LIVE cUSDCMock READINGS (BSC Testnet 97, read 2026-12-25 via https://bsc-testnet-rpc.publicnode.com)
+Proxy: 0xbD875FBC6048461f703691793049Da082CeF9e78 (ERC-1967 proxy, 212 bytes runtime)
+Implementation (EIP-1967 slot): 0xc2200ccdb8900a7678f0223528536332c2496795 (22,346 bytes)
+name() = "Confidential USDC (Mock)", symbol() = "cUSDCMock", decimals() = 6
+owner() = 0xE3c1b892FfC56d7653c7F9c76Bc2D91AEe768d17
+observerCount()(uint256) = 0
+observers()(address[]) = []   (selector 0xb3f54d82)
+observerAt(uint256)(address) exists (selector 0x4c823128); observerAt(0) reverts with panic 0x32 (array out-of-bounds) - consistent with an empty list
+getObservers() / observers(uint256): not present (revert)
+paused()(bool) = false  (selector 0x5c975abb)
+rate()(uint256) = 1
+underlying()(address) = 0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC (USDCMock)
+isBlocked(address)(bool) selector 0xfbac3951:
+  isBlocked(ExitFair Step 1 0xA8Dba991514db3F901c0D593141ABeF9c5f4de35) = false
+  isBlocked(deployer/fund 0xf653f189B94F1751C8FcB0BC9a656A32f9557326) = false

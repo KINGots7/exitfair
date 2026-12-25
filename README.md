@@ -7,72 +7,91 @@ After a hack, victims hold recovery claims that may pay out months or years late
 to buy those claims now, at a discount. ExitFair lets every victim sell their claim early to the fund at **one
 shared (uniform) price**. No victim has to reveal their minimum acceptable price, or even whether they exited.
 
-- **Price ladder:** bucket `b = 1..8` means `b × 5¢` per $1 of claim (5¢ … 40¢). Bucket `0` = "no clear".
+- **Price ladder:** bucket `b = 1..8` means `b × 5¢` per $1 of claim (5¢ … 40¢). Bucket `0` = no round price.
 - **Encrypted minimum:** each victim submits an encrypted minimum bucket `m`, meaning "I accept any price ≥ m".
   Out-of-range values (`0`, or `> 8`) are silently mapped to `255` = "never exit". There is no revert, so a
   failed transaction can't leak anything either.
 - **Bucket totals:** for every bucket the contract keeps an encrypted running total of claims willing to exit
-  at that price: `bucketTotal[b] = Σ claimSize over victims with m ≤ b`. Later steps pick the highest
-  affordable bucket ≤ the price cap as the uniform clearing price.
+  at that price: `bucketTotal[b] = Σ remainingClaim over victims with m ≤ b`. `closeRound` picks the highest
+  affordable bucket ≤ the price cap as the uniform round price.
 - **Units:** claims are stored in **$0.0001 units** (`uint64`), so a payout is just `units × priceInCents`.
   No encrypted division is needed.
 
 ## Status
 
-- **Step 1 (live on BSC Testnet 97):** `openRound` + encrypted `join()` spike. Deployed, joined from 3 wallets,
-  verified on Sourcify (see `reports/bsc-testnet-step1.md`).
-- **Step 2 (Foundry only, NOT deployed yet):** the full round lifecycle. It adds an `openRound` that wraps a
-  public USDC budget into contract-only cUSDC, one join per victim ever, `closeRound` (5-participant minimum,
-  encrypted winner, only the winner made publicly decryptable), `finalizePrice` (`FHE.checkSignatures`),
-  permissionless batched `settleBatch` (an OZ ERC7984 `confidentialTransfer` to every participant) and
-  `rebuildBatch`. 82 Foundry tests pass against fhevm-forge's cleartext stack with a local copy of the OZ
-  `ERC7984ERC20Wrapper`. HCU per tx: settleBatch(5) 7.84M / depth 1.70M, rebuildBatch(5) 11.0M / 0.92M,
-  closeRound (cap 8) 4.55M / 0.95M. Max safe batches are 12 (settle) and 9 (rebuild). See
-  `reports/hcu-step2.txt` and `reports/NOTES.md`. The constructor is now `ExitFair(fund, cUSDC)` and
-  `openRound` takes a 4th `addedBudget` argument.
+- **Step 1 (live on BSC Testnet 97):** an early `openRound` + encrypted `join()` spike. Deployed, joined from 3
+  wallets, verified on Sourcify (see `reports/bsc-testnet-step1.md`). Superseded by the Step 2 contract below.
+- **Step 2 (Foundry only, NOT deployed yet):** the full round lifecycle in `src/ExitFair.sol`. 94 Foundry tests
+  pass against fhevm-forge's cleartext stack (`reports/forge-test-step2.txt`). A live end-to-end script exists
+  (`scripts/live-join/live-step2.mjs`) but has not been run.
 
-## Step 1 scope: `openRound` + `join` spike
+## The contract (Step 2)
 
-I implemented only:
+Constructor: `ExitFair(fund, cUSDC)`. `cUSDC` must be an OpenZeppelin `ERC7984ERC20Wrapper` with `rate() == 1`
+(cUSDCMock on BSC Testnet); the USDC underlying is read from it.
 
-- `openRound(merkleRoot, priceCapBucket, deadline)`. Fund only. It initialises 8 encrypted-zero bucket
-  totals that only the contract may read.
-- `join(claimSize, proof, encMinBucket, inputProof)`. It:
-  - checks the Merkle proof, whose leaf binds `msg.sender` **and** `claimSize` (OpenZeppelin double-hash
-    leaf);
-  - allows one join per victim per round;
-  - sanitises the encrypted minimum with `FHE.select`;
-  - adds the claim branch-free to all 8 buckets;
-  - stores the victim's encrypted minimum and remaining claim;
-  - emits `Joined(roundId, victim, claimSize)` and nothing else.
-- Handle getters: `bucketTotal`, `minBucketOf`, `remainingClaimOf`, `participants`, `hasJoined`,
-  `roundInfo`.
+| Function | Who | What it does |
+|---|---|---|
+| `openRound(merkleRoot, priceCapBucket, deadline, addedBudget)` | fund | Opens the next round. Pulls `addedBudget` USDC (public) from the fund and wraps it into ExitFair's own cUSDC balance; the running budget is an encrypted, contract-only `euint64`. Round N ≥ 2 needs round N-1 Cancelled (totals carried forward) or Settled with the rebuild finished. |
+| `join(claimSize, proof, encMinBucket, inputProof)` | victim | **One join per victim, ever.** Checks the Merkle proof (leaf binds `msg.sender` and `claimSize`), sanitises the encrypted minimum (0 or > 8 → 255 = never exit, no revert), adds the claim branch-free to all 8 buckets. The minimum and remaining claim are carried into every later round automatically. |
+| `closeRound()` | anyone, after the deadline | Fewer than `MIN_PARTICIPANTS = 5` participants → Cancelled, no FHE work. Otherwise computes the encrypted winning bucket and makes **only that handle** publicly decryptable. |
+| `finalizePrice(bucket, decryptionProof)` | anyone | Verifies the KMS public-decryption proof (`FHE.checkSignatures`) and publishes the round price. Bucket 0 = no price; the budget rolls over. |
+| `settleBatch(maxCount)` | anyone | Pays the next `maxCount` participants at the round price with an ERC7984 `confidentialTransfer` (holders and past exiters get an encrypted 0). A claim is zeroed only if the amount actually sent equals the amount owed. Reverts with `TokenPaused` / `ContractBlocked` (no state change) if the token is paused or ExitFair is blocked; skips publicly blocked victims (see below). |
+| `rebuildBatch(maxCount)` | anyone, after Settled | Rebuilds the next round's 8 bucket totals from every participant's current (encrypted) minimum and remaining claim. |
 
-No code path (event, revert, branch, or storage-write pattern) depends on the encrypted value.
+**Recommended batch sizes on BSC Testnet: `settleBatch(10)`, `rebuildBatch(8)`.** Measured HCU per tx
+(limits 20,000,000 total / 5,000,000 depth): settleBatch(10) 15.68M / 2.78M, rebuildBatch(8) 17.60M / 1.41M,
+settleBatch(5) 7.84M / 1.70M, settleBatch(1) 1.57M / 0.83M, closeRound (cap 8) 4.55M / 0.95M, join 2.39M / 0.41M.
+Max safe sizes are 12 (settle) and 9 (rebuild). See `reports/hcu-step2.txt`.
 
-Still to come (TODOs in `src/ExitFair.sol`):
-
-- wrapping the fund's cUSDCMock budget;
-- `closeRound` with a 5-participant minimum;
-- `finalizePrice` (public decryption of the winning bucket only, verified with `FHE.checkSignatures`);
-- `settleBatch` / `rebuildBatch`;
-- auto-carried minimums;
-- confidential cUSDCMock (ERC7984) payouts.
+**App wording.** After a round, the app shows e.g. **"Round price: 40c. Sales volume is private."** The public
+winning bucket is the round price only and implies nothing about volume (the frozen rule can reveal a price at
+which nobody was willing to sell, with zero volume).
 
 ## Who can see what
 
-| Data | Stored as | Who can read it |
+| Data | Stored as | Who can read it (ExitFair ACL) |
 |---|---|---|
 | Victim list (Merkle root of `(address, claimSize)`) | `bytes32` | everyone |
 | Claim size of a joiner | plaintext, in `Joined` | everyone |
 | That someone joined, participant count | plaintext | everyone |
-| Price cap, deadline, (later) starting budget, winning bucket | plaintext | everyone |
+| Price cap, deadline, added budget per round, round price (winning bucket) | plaintext | everyone |
 | A victim's minimum bucket | `euint8` | **that victim only** (+ the contract) |
-| A victim's remaining claim (later: last payout) | `euint64` | **that victim only** (+ the contract) |
-| Bucket totals (later: leftover budget) | `euint64` | **nobody**: ACL-allowed to the ExitFair contract only, never to the fund or a victim, never publicly decryptable |
+| A victim's remaining claim and last payout | `euint64` | **that victim only** (+ the contract) |
+| Bucket totals, running / leftover budget | `euint64` | **ExitFair contract only** in ExitFair's ACL: never allowed to the fund or a victim, never publicly decryptable |
 
-The tests enforce all of this through the ACL (`isAllowed`, `isAllowedForDecryption`). They also check that
-the framework's user and public decryption is refused for everyone else.
+The tests enforce all of this through the ACL (`isAllowed`, `isAllowedForDecryption`), and check that the
+framework's user and public decryption is refused for everyone else. This table covers ExitFair's own ACL
+only; the payout token has its own trust model, below.
+
+## Trust & disclosure
+
+- **(a) Token observers can see payouts and the leftover.** The cUSDCMock token supports *observers*, who can
+  decrypt every holder's balance and every transfer amount. An observer could see each payout (and so who
+  exited) and ExitFair's leftover budget via ExitFair's cUSDC balance. Live BSC Testnet readings at time of
+  writing (2026-12-25): `observerCount() = 0`, `observers() = []` on the cUSDCMock proxy
+  `0xbD875FBC6048461f703691793049Da082CeF9e78` (implementation `0xc2200ccdb8900a7678f0223528536332c2496795`).
+  See `reports/live-cusdc-readings.txt`. This can change at any time.
+- **(b) The token owner can block addresses or pause transfers.** The cUSDCMock owner
+  (`0xE3c1b892FfC56d7653c7F9c76Bc2D91AEe768d17` on testnet) controls a denylist and a pause switch, and the token
+  rejects transfers while paused or if the sender or recipient is blocked. ExitFair handles this:
+  - a **blocked victim** is skipped by `settleBatch`: no transfer, claim kept, budget unchanged,
+    `lastPayout` = encrypted 0, and they are carried into the next round. Blocked status is public on the token,
+    so the different code path reveals nothing about their choice;
+  - a **paused token** or a **blocked ExitFair** makes `settleBatch` revert (`TokenPaused` / `ContractBlocked`)
+    with no state change, until it is resolved. A paused token or blocked ExitFair also makes `openRound` with
+    a budget revert (the wrap fails).
+- **(c) The leftover budget has no withdrawal path.** It stays in ExitFair and rolls into later rounds.
+- **(d) `MIN_PARTICIPANTS` counts all past participants**, including victims who already fully exited in an
+  earlier round, so a later round can reach 5 with fewer active sellers.
+- **Joining is public.** Anyone can see who joined and their claim size. Only the minimum price, whether you
+  exited and what you were paid stay encrypted in ExitFair.
+- **Small rounds leak clues.** The public round price plus public claim sizes and budget can narrow down
+  individual choices. The 5-participant minimum mitigates but does not eliminate this.
+- **The fund controls the victim list.** It publishes the Merkle root, so a malicious fund could add fake
+  victims (sock puppets) to shape the price. The list should be verifiable off-chain against the hack's records.
+- **Unwrapping reveals amounts.** A victim who unwraps cUSDC to USDC reveals the amount at that point.
+- **Unaudited hackathon code.** Gas and HCU figures come from the test stack, not from BSC Testnet.
 
 ## Deployment target: BSC Testnet (chain 97)
 
@@ -100,13 +119,16 @@ The cUSDCMock and USDCMock addresses are taken from the registry.zama.org token 
 
 | | HCU total | HCU depth | Gas (forge, cleartext stack) |
 |---|---|---|---|
-| `join()` (one call, all 8 buckets) | **2,390,096** (12.0% of the 20M limit) | **413,000** (8.3% of the 5M limit) | median **1,106,877**, max 1,403,739 |
-| `openRound()` | 256 | 32 | 495,417 |
-| Deployment | | | 2,172,924 (11,681 bytes) |
+| `join()` (all 8 buckets) | 2,390,096 | 413,000 | see `reports/gas-report-step2.txt` |
+| `closeRound()` cap 8 | 4,552,288 | 954,000 | |
+| `settleBatch(1)` | 1,568,096 | 827,000 | |
+| `settleBatch(1)`, blocked victim | 64 | 32 | |
+| `settleBatch(5)` | 7,840,352 | 1,695,000 | |
+| `settleBatch(10)` (recommended) | 15,680,672 | 2,780,000 | |
+| `rebuildBatch(8)` (recommended) | 17,600,032 | 1,409,000 | |
 
-The gas figures come from `forge test --gas-report` against fhevm-forge's in-memory cleartext stack, so they
-are indicative only. Real BSC Testnet gas will differ, because the FHEVM executor and ACL there are different
-contracts. The full outputs are in `reports/`.
+ExitFair runtime size: 20,187 bytes (EIP-170 limit 24,576). Gas comes from fhevm-forge's in-memory cleartext
+stack and is indicative only; real BSC Testnet gas will differ. Full outputs are in `reports/`.
 
 ## Build and test
 
@@ -130,10 +152,10 @@ Pinned dependencies:
 | @fhevm/forge (`zama-ai/fhevm-forge`) | v0.14.1 | `lib/fhevm-forge` |
 | @fhevm/solidity | 0.14.9 | soldeer, `dependencies/` |
 | OpenZeppelin contracts | v5.6.1 | `lib/`, used for `MerkleProof` |
-| OpenZeppelin confidential-contracts | v0.5.3 | `lib/`, `IERC7984ERC20Wrapper` (Step 2; solc 0.8.27) |
+| OpenZeppelin confidential-contracts | v0.5.3 | `lib/`, `IERC7984ERC20Wrapper` (solc 0.8.27) |
 
 On OpenZeppelin confidential-contracts: no tag targets @fhevm/solidity 0.14.x yet, and v0.5.3 needs solc
-`^0.8.27`. Step 2 bumped `solc_version` to 0.8.27; ERC7984 compiles and runs in the tests against
+`^0.8.27`, so `solc_version` is 0.8.27; ERC7984 compiles and runs in the tests against
 @fhevm/solidity 0.14.9. Details are in `reports/NOTES.md`.
 
 ### Deploy (BSC Testnet)
@@ -147,20 +169,9 @@ forge script script/DeployExitFair.s.sol:DeployExitFair --rpc-url "$BSC_TESTNET_
 The script reads `PRIVATE_KEY` with `vm.envUint`, and optionally `FUND_ADDRESS` (the fund defaults to the
 deployer). No keys are hard-coded anywhere.
 
-## Known limitations and disclosures
-
-- **Joining is public.** Anyone can see who joined a round and their claim size. Only the minimum price,
-  and later whether you exited and what you were paid, stays encrypted.
-- **Small rounds leak clues.** With few participants, the eventual public winning bucket plus public claim
-  sizes and budget can narrow down individual choices. That is why a round needs 5 participants
-  to clear (enforced by `closeRound` in Step 2).
-- **The fund controls the victim list.** It publishes the Merkle root, so a malicious fund could add fake
-  victims (sock puppets) to shape the clearing price. The list should be published and verifiable off-chain
-  against the hack's records.
-- **Unwrapping reveals amounts.** Payouts will be confidential cUSDCMock (ERC7984). A victim who unwraps to
-  plain USDCMock reveals the amount at that point.
-- **Spike quality.** This is Step 1 of a hackathon build and it is unaudited. Gas figures come from the test
-  stack, not from BSC Testnet.
+The end-to-end live run (deploy, budget, 5 joins, close, finalize, settle, rebuild, Round 2) is
+`scripts/live-join/live-step2.mjs`; it refuses to run unless `LIVE_CONFIRM=1` is set. See the header of the
+script for the environment variables.
 
 ## License
 

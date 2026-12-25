@@ -96,6 +96,46 @@ contract ExitFairHCUTest is ExitFairBase {
         _assertUnderLimits(hcu, "settleBatch(1) over HCU limit");
     }
 
+    function test_HCU_SettleBatch1_BlockedVictim() public {
+        _open(root1, 8, 700_000_000);
+        _joinSpecFive();
+        _closeAndFinalize();
+        cusdc.setBlocked(victims[ADA], true); // would-be exiter, skipped: no transfer
+        resetHCU();
+        exitFair.settleBatch(1);
+        FhevmHCUMeter memory hcu = lastHCU();
+        _report("settleBatch(1) [blocked victim: skipped, lastPayout = encrypted 0]", hcu);
+        _assertUnderLimits(hcu, "settleBatch(1) blocked over HCU limit");
+    }
+
+    function test_HCU_SettleBatch5_OneBlocked() public {
+        _open(root1, 8, 700_000_000);
+        _joinSpecFive();
+        _closeAndFinalize();
+        cusdc.setBlocked(victims[CHI], true);
+        resetHCU();
+        exitFair.settleBatch(5);
+        FhevmHCUMeter memory hcu = lastHCU();
+        _report("settleBatch(5) [round 1, 1 of 5 blocked]", hcu);
+        _assertUnderLimits(hcu, "settleBatch(5) one blocked over HCU limit");
+    }
+
+    /// @dev Recommended live batch sizes: settleBatch(10) and rebuildBatch(8) on the 16-participant pool.
+    function test_HCU_RecommendedBatches_Settle10_Rebuild8() public {
+        _bigPoolSettling();
+        resetHCU();
+        exitFair.settleBatch(10);
+        FhevmHCUMeter memory hcu = lastHCU();
+        _report("settleBatch(10) [recommended, 16-pool]", hcu);
+        _assertUnderLimits(hcu, "settleBatch(10) over HCU limit");
+        exitFair.settleBatch(10); // finish (6 left)
+        resetHCU();
+        exitFair.rebuildBatch(8);
+        hcu = lastHCU();
+        _report("rebuildBatch(8) [recommended, 16-pool, first call]", hcu);
+        _assertUnderLimits(hcu, "rebuildBatch(8) over HCU limit");
+    }
+
     function test_HCU_RebuildBatch1() public {
         _open(root1, 8, 700_000_000);
         _joinSpecFive();
