@@ -61,7 +61,17 @@ Errors are mapped in `lib/errors.ts`, which is pure and unit-tested. Each one sh
 - EIP-712 user decryption with automatic relayer retries.
 - The COOP `same-origin` + COEP `require-corp` headers in `next.config.ts`.
 
-The logic now lives in `lib/chain.ts`, `hooks/useWallet.ts`, `hooks/useRound.ts` and `hooks/useJoinFlow.ts`. The `?claim=&proof=` test override is still supported and still checked against the on-chain root.
+The logic now lives in `lib/chain.ts`, `hooks/useWallet.ts`, `hooks/useRound.ts` and `hooks/useJoinFlow.ts`. The old `?claim=&proof=` query-string override has been removed. Eligibility comes only from `lib/round-leaves.ts`, checked against the on-chain root.
+
+### Wallet safety
+
+- **Session guard** (`lib/session.ts`): every account change or disconnect starts a new session. On a new session the page clears balance, hasEverJoined, decrypted values, errors and the capsule at once. Encrypt, join, decrypt and the account/chain reads drop any result that comes back for an older session.
+- **Pending-tx lock** (`lib/pending-tx.ts`): the moment the wallet returns a join hash, `{hash, roundId, wallet, sentAt}` is saved in localStorage under `exitfair:pending-join:<contract>:<roundId>:<wallet>`. While a record exists for the connected wallet, Join stays locked, including after a reload or a wallet switch.
+  - The lock is released only by a receipt with status 1 (joined), a receipt with status 0 (reverted), or a confirmed drop. A drop means the account's mined nonce has moved past the tx nonce and there is still no receipt.
+  - A timeout or an RPC error shows "Transaction sent, not confirmed yet" with a BscScan link. Polling continues.
+  - Defaults: poll every 4 s; show the not-confirmed message after 180 s.
+- **Late wallets**: the page also detects a wallet on `ethereum#initialized` (MetaMask mobile), on an EIP-6963 `eip6963:announceProvider`, and on a re-check after 1 s. Listeners are attached once.
+- **Phones without a wallet** (mobile user agent or a viewport ≤ 640 px): the page shows "Open in MetaMask" (`https://metamask.app.link/dapp/<host><path><search>`) next to "Copy link".
 
 The Gabarito font is self-hosted through `next/font/google`. It is downloaded at build time, so the page makes no runtime font or CSS request.
 
@@ -87,7 +97,7 @@ npm run build && npm run start   # production
 
 ```bash
 npm run typecheck
-npm test                 # Vitest: Merkle (Round 3 root), price/round labels, claim+payout maths, error mapping
+npm test                 # Vitest: Merkle (Round 3 root), labels, claim+payout maths, error mapping, pending-tx lock, session guard
 npm run test:e2e         # Playwright (system Chrome at /usr/bin/google-chrome, or CHROME_PATH)
 npm run test:live        # live EIP-712 decryption as victim_fay (no transaction)
 ```
@@ -100,6 +110,14 @@ npm run test:live        # live EIP-712 decryption as victim_fay (no transaction
 - It covers both placeholders.
 - Every screen check asserts zero console errors, no horizontal scroll, and interactive elements at least 44 px tall.
 - It also checks headers and cross-origin isolation, the observer count with a simulated read failure, a simulated public RPC outage, WebGL disabled (`--disable-webgl --disable-3d-apis`), and reduced motion (no frames drawn while idle).
+- `e2e/wallet-safety.spec.ts` runs fully offline. `e2e/mocks.ts` provides a mocked RPC chain, a mock wallet that can switch accounts and hold a send, and an FHE stand-in. It covers:
+  - switching wallets during decrypt and during join, including a hash that comes back late;
+  - a receipt timeout and an RPC failure after sending;
+  - a reload while a tx is pending;
+  - late wallets (`ethereum#initialized` and EIP-6963);
+  - a phone with no wallet;
+  - a reverted join.
+- The FHE stand-in is compiled in only when the build sets `NEXT_PUBLIC_EXITFAIR_E2E=1` (`lib/e2e.ts`). `playwright.config.ts` sets it for its own build. Normal and Vercel builds do not contain it. These tests are skipped when `BASE_URL` is set.
 - No browser is downloaded. Set `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` when installing.
 
 ### Live decryption (`npm run test:live`, `e2e/live-decrypt.mjs`)

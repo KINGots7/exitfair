@@ -1,10 +1,21 @@
 // Chain reads + the join transaction. Same calls and order as the Phase 1 spike (components/Spike.tsx at 77b564e),
 // moved out of the component so hooks can share them.
-import { createPublicClient, createWalletClient, custom, http, parseAbi, type Address, type EIP1193Provider, type Hex } from "viem";
+import {
+  createPublicClient,
+  createWalletClient,
+  custom,
+  http,
+  parseAbi,
+  TransactionNotFoundError,
+  TransactionReceiptNotFoundError,
+  type Address,
+  type EIP1193Provider,
+  type Hex,
+} from "viem";
 import { bscTestnet } from "viem/chains";
 import { exitFairAbi } from "./exitfair-abi";
 import { EXITFAIR_ADDRESS, RPC_URL } from "./config";
-import { FlowError } from "./errors";
+import type { WatchDeps } from "./pending-tx";
 
 export const publicClient = createPublicClient({ chain: bscTestnet, transport: http(RPC_URL) });
 
@@ -72,25 +83,53 @@ export const isZeroHandle = (h: Hex) => BigInt(h) === 0n;
 export type JoinPhase = "simulating" | "wallet" | "mining";
 
 /**
- * Dry-run (so a revert is explained before the wallet is asked), estimate gas (+30%), send from the wallet,
- * wait for the receipt. Throws FlowError("tx-failed") on a reverted receipt.
+ * Dry-run (so a revert is explained before the wallet is asked), estimate gas (+30%), send from the wallet.
+ * Returns as soon as the wallet hands back the hash: the caller persists it (lib/pending-tx.ts) and the receipt
+ * is watched separately by watchPendingJoin(), so nothing after this point can be reported as "nothing sent".
  */
-export async function sendJoin(
+export async function sendJoinTx(
   eth: EIP1193Provider,
   account: Address,
   args: { claim: bigint; proof: Hex[]; handle: Hex; inputProof: Hex },
-  on: { phase: (p: JoinPhase) => void; hash: (h: Hex) => void },
-) {
+  onPhase: (p: JoinPhase) => void,
+): Promise<Hex> {
   const a = [args.claim, args.proof, args.handle, args.inputProof] as const;
-  on.phase("simulating");
+  onPhase("simulating");
   const { request } = await publicClient.simulateContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "join", args: a, account });
   const gas = await publicClient.estimateContractGas({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "join", args: a, account });
-  on.phase("wallet");
+  onPhase("wallet");
   const wallet = createWalletClient({ account, chain: bscTestnet, transport: custom(eth) });
-  const hash = await wallet.writeContract({ ...request, gas: (gas * 13n) / 10n });
-  on.hash(hash);
-  on.phase("mining");
-  const rc = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000 });
-  if (rc.status !== "success") throw new FlowError("tx-failed", `join reverted in block ${rc.blockNumber}`);
-  return { hash, gasUsed: rc.gasUsed, block: rc.blockNumber };
+  return wallet.writeContract({ ...request, gas: (gas * 13n) / 10n });
+}
+
+/** RPC side of watchPendingJoin(): public BSC testnet RPC first, the wallet's own RPC as a fallback for the nonce. */
+export function pendingWatchDeps(eth: EIP1193Provider | null): WatchDeps {
+  return {
+    async getReceipt(hash) {
+      try {
+        const r = await publicClient.getTransactionReceipt({ hash });
+        return { status: r.status, blockNumber: r.blockNumber, gasUsed: r.gasUsed };
+      } catch (e) {
+        if (e instanceof TransactionReceiptNotFoundError) return null;
+        throw e;
+      }
+    },
+    async getTxNonce(hash) {
+      try {
+        return (await publicClient.getTransaction({ hash })).nonce;
+      } catch (e) {
+        if (!(e instanceof TransactionNotFoundError)) throw e;
+      }
+      if (!eth) return null;
+      try {
+        const tx = (await eth.request({ method: "eth_getTransactionByHash", params: [hash] } as never)) as { nonce?: Hex } | null;
+        return tx?.nonce ? Number(BigInt(tx.nonce)) : null;
+      } catch {
+        return null;
+      }
+    },
+    async getMinedNonce(wallet) {
+      return publicClient.getTransactionCount({ address: wallet as Address, blockTag: "latest" });
+    },
+  };
 }

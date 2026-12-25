@@ -14,6 +14,7 @@ export type ErrorKind =
   | "rejected"
   | "tx-failed"
   | "tx-unconfirmed"
+  | "tx-dropped"
   | "rpc-down"
   | "list-mismatch"
   | "stale-seal"
@@ -42,15 +43,38 @@ export type ErrorView = {
   actionLabel: string;
   /** The action exists in the design but its backend ships later (honestly labelled). */
   actionDisabled?: boolean;
+  /** A second, link-style action (BscScan for a sent tx, "Open in MetaMask" on phones). */
+  link?: { href: string; label: string; testId: string };
   /** Raw technical detail, shown small (never contains secrets: it comes from public RPC / wallet errors). */
   detail?: string;
 };
 
-export type ErrorContext = { phase?: Phase; mobile?: boolean; roundId?: string; chainId?: number | null; detail?: string };
+export type ErrorContext = {
+  phase?: Phase;
+  mobile?: boolean;
+  roundId?: string;
+  chainId?: number | null;
+  detail?: string;
+  /** Hash of a join tx that was sent (adds a BscScan link). */
+  txHash?: string;
+  /** MetaMask deep link for this page (phones without a wallet). */
+  metamaskUrl?: string;
+};
+
+export const BSCSCAN_TX = "https://testnet.bscscan.com/tx/";
+
+/** https://metamask.app.link/dapp/<host><path><search> - opens this page inside the MetaMask app's browser. */
+export function metamaskDeepLink(loc: { host: string; pathname: string; search: string }): string {
+  return `https://metamask.app.link/dapp/${loc.host}${loc.pathname}${loc.search}`;
+}
 
 export function errorView(kind: ErrorKind, ctx: ErrorContext = {}): ErrorView {
   const round = ctx.roundId ? `Round ${ctx.roundId}` : "this round";
-  const base = { kind, detail: ctx.detail };
+  const base = {
+    kind,
+    detail: ctx.detail,
+    ...(ctx.txHash ? { link: { href: `${BSCSCAN_TX}${ctx.txHash}`, label: "See it on BscScan", testId: "error-tx-link" } } : {}),
+  };
   switch (kind) {
     case "no-wallet":
       return ctx.mobile
@@ -60,6 +84,7 @@ export function errorView(kind: ErrorKind, ctx: ErrorContext = {}): ErrorView {
             body: "Phone browsers can't reach a wallet. Copy this link, open your wallet app (for example MetaMask) and paste it into its browser.",
             action: "copy-link",
             actionLabel: "Copy link",
+            ...(ctx.metamaskUrl ? { link: { href: ctx.metamaskUrl, label: "Open in MetaMask", testId: "open-in-metamask" } } : {}),
           }
         : {
             ...base,
@@ -179,10 +204,18 @@ export function errorView(kind: ErrorKind, ctx: ErrorContext = {}): ErrorView {
     case "tx-unconfirmed":
       return {
         ...base,
-        title: "Your transaction has not confirmed yet",
-        body: "It was sent but no receipt arrived in time. Check it on BscScan, then check again here. Do not join twice.",
+        title: "Transaction sent, not confirmed yet",
+        body: "Your join was sent, but we could not confirm it yet. We keep checking. Join stays locked until the chain answers, so you can't join twice.",
         action: "check-again",
         actionLabel: "Check again",
+      };
+    case "tx-dropped":
+      return {
+        ...base,
+        title: "Your join transaction was dropped",
+        body: "Your wallet replaced or dropped it, so it never reached the chain and you have not joined. You can join again.",
+        action: "retry",
+        actionLabel: "Join again",
       };
     case "rpc-down":
       return {
@@ -209,6 +242,14 @@ export function errorView(kind: ErrorKind, ctx: ErrorContext = {}): ErrorView {
         actionLabel: "Seal again",
       };
     default:
+      if (ctx.phase === "join")
+        return {
+          ...base,
+          title: "Something went wrong",
+          body: "Your wallet did not hand back a transaction. If its activity list shows one, wait for it before trying again.",
+          action: "retry",
+          actionLabel: "Try again",
+        };
       return {
         ...base,
         title: "Something went wrong",

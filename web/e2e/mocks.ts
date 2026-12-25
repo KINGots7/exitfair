@@ -1,0 +1,397 @@
+// Offline, deterministic mocks for e2e/wallet-safety.spec.ts:
+//  - MockChain: answers every JSON-RPC call the page makes to the public BSC testnet RPC (route mock), with a
+//    tiny in-memory chain (round 3 with the real Round 3 Merkle root, hasEverJoined, balances, nonces, txs).
+//  - installMockWallet: an EIP-1193 provider (no keys) that can switch accounts, hold eth_sendTransaction
+//    (wallet popup still open), and forwards reads/sends to the mocked RPC.
+//  - FHE stand-in: window.__EXITFAIR_E2E__.fhe (only honoured by builds made with NEXT_PUBLIC_EXITFAIR_E2E=1,
+//    see lib/e2e.ts) so no Zama relayer is needed; decrypt can be held per wallet.
+// Every other cross-origin request is recorded in `chain.external` and answered 503 (tests assert none happen).
+import type { Page, Route } from "@playwright/test";
+import { decodeFunctionData, encodeFunctionResult, getAddress, keccak256, parseAbi, toHex, type Hex } from "viem";
+import { exitFairAbi } from "../lib/exitfair-abi";
+import { buildTree, leafOf } from "../lib/merkle";
+import { ROUND_LEAVES } from "../lib/round-leaves";
+import { CUSDC_ADDRESS, EXITFAIR_ADDRESS } from "../lib/config";
+import { RPC } from "./helpers";
+
+export const FAY = getAddress("0x4692A6D8eAd58ad8ef05B9DF8f7E28fA1B863E1d"); // listed, claim $1,500
+export const ELI = getAddress("0x0a5AD7269A07f338398f4f18cB644F37c3D2bE9C"); // listed, claim $1,000
+
+const ROOT = buildTree(ROUND_LEAVES.map((l) => leafOf(getAddress(l.address), l.claim))).root;
+const observerAbi = parseAbi(["function observerCount() view returns (uint256)"]);
+const ZERO32 = ("0x" + "0".repeat(64)) as Hex;
+
+/** Deterministic encrypted-value handles per wallet (what minBucketOf / remainingClaimOf / lastPayoutOf return). */
+export function handlesOf(addr: string) {
+  const a = addr.toLowerCase().slice(2);
+  return {
+    minBucket: `0x01${a}${"0".repeat(22)}` as Hex,
+    remainingClaim: `0x02${a}${"0".repeat(22)}` as Hex,
+    lastPayout: ZERO32,
+  };
+}
+
+type Tx = { hash: Hex; from: string; nonce: number; outcome: "pending" | "success" | "reverted" | "dropped"; block?: number };
+
+export class MockChain {
+  joined = new Set<string>();
+  minedNonce = new Map<string, number>();
+  txs: Tx[] = [];
+  block = 0x1000;
+  /** After the next eth_sendTransaction, every RPC call fails with a JSON-RPC error. */
+  failAfterSend = false;
+  failing = false;
+  external: string[] = [];
+  methods: string[] = [];
+
+  constructor(opts: { joined?: string[] } = {}) {
+    for (const j of opts.joined ?? []) this.joined.add(j.toLowerCase());
+  }
+
+  tx(hash?: string) {
+    const t = hash ? this.txs.find((x) => x.hash.toLowerCase() === hash.toLowerCase()) : this.txs[this.txs.length - 1];
+    if (!t) throw new Error(`no tx ${hash ?? "(latest)"}`);
+    return t;
+  }
+  private bump(from: string) {
+    this.minedNonce.set(from, (this.minedNonce.get(from) ?? 0) + 1);
+    this.block++;
+  }
+  /** Mine a pending tx with status 1 (joins) or 0 (reverts). */
+  mine(hash: string | undefined, status: "success" | "reverted") {
+    const t = this.tx(hash);
+    t.outcome = status;
+    t.block = this.block;
+    this.bump(t.from);
+    if (status === "success") this.joined.add(t.from);
+  }
+  /** Replace a pending tx: another tx with the same nonce is mined, ours never gets a receipt. */
+  replace(hash?: string) {
+    const t = this.tx(hash);
+    t.outcome = "dropped";
+    this.bump(t.from);
+  }
+
+  private result(method: string, params: unknown[]): unknown {
+    switch (method) {
+      case "eth_chainId":
+        return "0x61";
+      case "net_version":
+        return "97";
+      case "eth_blockNumber":
+        return toHex(this.block);
+      case "eth_getBalance":
+        return toHex(10n ** 18n);
+      case "eth_estimateGas":
+        return toHex(300_000);
+      case "eth_gasPrice":
+        return toHex(1_000_000_000);
+      case "eth_getTransactionCount":
+        return toHex(this.minedNonce.get(String(params[0]).toLowerCase()) ?? 0);
+      case "eth_sendTransaction": {
+        const p = params[0] as { from: string };
+        const from = p.from.toLowerCase();
+        const nonce = (this.minedNonce.get(from) ?? 0) + this.txs.filter((t) => t.from === from && t.outcome === "pending").length;
+        const hash = keccak256(toHex(`${from}:${nonce}:${this.txs.length}`));
+        this.txs.push({ hash, from, nonce, outcome: "pending" });
+        if (this.failAfterSend) this.failing = true;
+        return hash;
+      }
+      case "eth_getTransactionByHash": {
+        const t = this.txs.find((x) => x.hash === String(params[0]).toLowerCase());
+        if (!t || t.outcome === "dropped") return null;
+        const mined = t.outcome !== "pending";
+        return {
+          hash: t.hash,
+          from: t.from,
+          to: EXITFAIR_ADDRESS.toLowerCase(),
+          nonce: toHex(t.nonce),
+          gas: toHex(390_000),
+          gasPrice: toHex(1_000_000_000),
+          value: "0x0",
+          input: "0x",
+          type: "0x0",
+          chainId: "0x61",
+          blockHash: mined ? keccak256(toHex(t.block!)) : null,
+          blockNumber: mined ? toHex(t.block!) : null,
+          transactionIndex: mined ? "0x0" : null,
+          v: "0xe5",
+          r: "0x1",
+          s: "0x1",
+        };
+      }
+      case "eth_getTransactionReceipt": {
+        const t = this.txs.find((x) => x.hash === String(params[0]).toLowerCase());
+        if (!t || t.outcome === "pending" || t.outcome === "dropped") return null;
+        return {
+          transactionHash: t.hash,
+          transactionIndex: "0x0",
+          blockHash: keccak256(toHex(t.block!)),
+          blockNumber: toHex(t.block!),
+          from: t.from,
+          to: EXITFAIR_ADDRESS.toLowerCase(),
+          cumulativeGasUsed: toHex(250_000),
+          gasUsed: toHex(250_000),
+          effectiveGasPrice: toHex(1_000_000_000),
+          contractAddress: null,
+          logs: [],
+          logsBloom: "0x" + "0".repeat(512),
+          status: t.outcome === "success" ? "0x1" : "0x0",
+          type: "0x0",
+        };
+      }
+      case "eth_call":
+        return this.call(params[0] as { to: string; data: Hex; from?: string });
+      default:
+        throw new Error(`MockChain: unhandled ${method}`);
+    }
+  }
+
+  private call({ to, data }: { to: string; data: Hex }): Hex {
+    if (to.toLowerCase() === CUSDC_ADDRESS.toLowerCase()) return encodeFunctionResult({ abi: observerAbi, functionName: "observerCount", result: 2n });
+    if (to.toLowerCase() !== EXITFAIR_ADDRESS.toLowerCase()) throw new Error(`eth_call to ${to}`);
+    const { functionName, args } = decodeFunctionData({ abi: exitFairAbi, data });
+    const enc = (result: unknown) => encodeFunctionResult({ abi: exitFairAbi, functionName, result } as never);
+    const who = () => String((args as readonly unknown[] | undefined)?.[0]).toLowerCase();
+    switch (functionName) {
+      case "currentRoundId":
+        return enc(3n);
+      case "participantCount":
+        return enc(6n);
+      case "cUSDC":
+        return enc(CUSDC_ADDRESS);
+      case "getRound":
+        return enc({
+          merkleRoot: ROOT,
+          deadline: BigInt(Math.floor(Date.now() / 1000) + 86_400),
+          addedBudget: 0n,
+          priceCapBucket: 8,
+          winningBucket: 0,
+          state: 1,
+          joins: 0,
+          settleCursor: 0n,
+          rebuildCursor: 0n,
+          winnerHandle: ZERO32,
+        });
+      case "hasEverJoined":
+        return enc(this.joined.has(who()));
+      case "minBucketOf":
+        return this.joined.has(who()) ? handlesOf(who()).minBucket : ZERO32;
+      case "remainingClaimOf":
+        return this.joined.has(who()) ? handlesOf(who()).remainingClaim : ZERO32;
+      case "lastPayoutOf":
+        return ZERO32;
+      case "join":
+        return "0x"; // dry-run succeeds
+      default:
+        throw new Error(`MockChain: unhandled eth_call ${functionName}`);
+    }
+  }
+
+  answer(body: { id: number; method: string; params?: unknown[] }) {
+    this.methods.push(body.method);
+    const sendish = body.method === "eth_sendTransaction";
+    if (this.failing && !sendish) return { jsonrpc: "2.0", id: body.id, error: { code: -32603, message: "Internal error (mock RPC outage)" } };
+    try {
+      return { jsonrpc: "2.0", id: body.id, result: this.result(body.method, body.params ?? []) };
+    } catch (e) {
+      return { jsonrpc: "2.0", id: body.id, error: { code: -32000, message: (e as Error).message } };
+    }
+  }
+
+  /** Routes the public RPC to this chain and answers every other external origin 503 (recorded). */
+  async attach(page: Page) {
+    const cors = { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+    await page.route(
+      (u) => u.protocol.startsWith("http") && !/^(localhost|127\.0\.0\.1)$/.test(u.hostname),
+      async (route: Route) => {
+        const url = route.request().url();
+        if (!url.startsWith(RPC)) {
+          this.external.push(url);
+          return route.fulfill({ status: 503, headers: cors, body: "offline test" });
+        }
+        if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+        const body = JSON.parse(route.request().postData() ?? "{}");
+        const out = Array.isArray(body) ? body.map((b) => this.answer(b)) : this.answer(body);
+        return route.fulfill({ status: 200, headers: cors, body: JSON.stringify(out) });
+      },
+    );
+  }
+}
+
+export type WalletOpts = {
+  address?: string;
+  /** Inject the provider only when the test calls window.__fw.inject() (late wallet). */
+  late?: boolean;
+  /** Announce through EIP-6963 only (no window.ethereum). */
+  eip6963Only?: boolean;
+  /** Values the FHE stand-in returns per handle (decimal strings). */
+  decryptValues?: Record<string, string>;
+  receiptPollMs?: number;
+  receiptTimeoutMs?: number;
+};
+
+/**
+ * Installs (before any page script) the mock wallet, the FHE stand-in and a "text ever shown" recorder.
+ * In the page: window.__fw = { setAccount(a), emit(ev, x), hold(name), open(name), waiting(name), listenerCount(ev), inject() }.
+ */
+export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
+  await page.addInitScript(
+    ({ address, late, eip6963Only, decryptValues, rpc, receiptPollMs, receiptTimeoutMs }) => {
+      type Fn = (a: unknown) => void;
+      const listeners: Record<string, Fn[]> = {};
+      const gates: Record<string, { p: Promise<void>; r: () => void; waiting: number }> = {};
+      const gate = (n: string) => {
+        if (!gates[n]) {
+          let r!: () => void;
+          const p = new Promise<void>((res) => (r = res));
+          gates[n] = { p, r, waiting: 0 };
+        }
+        return gates[n];
+      };
+      const holds = new Set<string>();
+      const pass = async (n: string) => {
+        if (!holds.has(n)) return;
+        const g = gate(n);
+        g.waiting++;
+        await g.p;
+        g.waiting--;
+      };
+      let current = address;
+      // Survives page.reload() like a real wallet that remembers the site connection.
+      let connected = sessionStorage.getItem("fw-connected") === "1";
+      const emit = (ev: string, a: unknown) => (listeners[ev] ?? []).slice().forEach((f) => f(a));
+      const err = (code: number, message: string) => Object.assign(new Error(message), { code });
+      let id = 1;
+      const forward = async (method: string, params?: unknown[]) => {
+        const r = await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: id++, method, params: params ?? [] }) });
+        const j = await r.json();
+        if (j.error) throw err(j.error.code, j.error.message);
+        return j.result;
+      };
+      const provider = {
+        isMetaMask: true,
+        async request({ method, params }: { method: string; params?: unknown[] }) {
+          switch (method) {
+            case "eth_requestAccounts":
+              connected = true;
+              sessionStorage.setItem("fw-connected", "1");
+              return current ? [current] : [];
+            case "eth_accounts":
+              return connected && current ? [current] : [];
+            case "eth_chainId":
+              return "0x61";
+            case "eth_sendTransaction": {
+              const from = String((params?.[0] as { from?: string })?.from ?? "").toLowerCase();
+              await pass("send");
+              return forward(method, [{ ...(params?.[0] as object), from }]);
+            }
+            case "eth_signTypedData_v4":
+            case "personal_sign":
+            case "eth_sign":
+            case "eth_sendRawTransaction":
+            case "wallet_switchEthereumChain":
+            case "wallet_addEthereumChain":
+              throw err(4001, `Test wallet refuses ${method}`);
+            default:
+              return forward(method, params);
+          }
+        },
+        on(ev: string, f: Fn) {
+          (listeners[ev] ??= []).push(f);
+        },
+        removeListener(ev: string, f: Fn) {
+          listeners[ev] = (listeners[ev] ?? []).filter((x) => x !== f);
+        },
+      };
+      const inject = () => {
+        if (eip6963Only) {
+          const announce = () =>
+            window.dispatchEvent(
+              new CustomEvent("eip6963:announceProvider", {
+                detail: Object.freeze({ info: { uuid: "00000000-0000-4000-8000-000000000000", name: "Mock", icon: "data:,", rdns: "test.mock" }, provider }),
+              }),
+            );
+          window.addEventListener("eip6963:requestProvider", announce);
+          announce();
+        } else {
+          (window as unknown as { ethereum: unknown }).ethereum = provider;
+          window.dispatchEvent(new Event("ethereum#initialized"));
+        }
+      };
+      (window as unknown as { __fw: unknown }).__fw = {
+        setAccount(a: string | null) {
+          current = a ?? "";
+          emit("accountsChanged", a ? [a] : []);
+        },
+        emit,
+        hold: (n: string) => holds.add(n),
+        open: (n: string) => {
+          holds.delete(n);
+          gate(n).r();
+        },
+        waiting: (n: string) => gates[n]?.waiting ?? 0,
+        listenerCount: (ev: string) => (listeners[ev] ?? []).length,
+        inject,
+      };
+      // FHE stand-in (lib/e2e.ts; ignored by normal builds).
+      (window as unknown as { __EXITFAIR_E2E__: unknown }).__EXITFAIR_E2E__ = {
+        receiptPollMs,
+        receiptTimeoutMs,
+        fhe: {
+          async encrypt(_account: string, bucket: number) {
+            await pass("encrypt");
+            return { handle: "0x" + bucket.toString(16).padStart(2, "0") + "ee".repeat(31), inputProof: "0x00" };
+          },
+          async decrypt(account: string, handles: string[]) {
+            await pass(`decrypt:${account.toLowerCase()}`);
+            return Object.fromEntries(handles.map((h) => [h, decryptValues[h.toLowerCase()] ?? "0"]));
+          },
+        },
+      };
+      // Record every text ever rendered (to prove a message NEVER appeared, not just "not now").
+      const seen: string[] = [];
+      (window as unknown as { __seenText: string[] }).__seenText = seen;
+      new MutationObserver(() => {
+        const t = document.body?.innerText ?? "";
+        if (seen[seen.length - 1] !== t) seen.push(t);
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+      if (!late) inject();
+    },
+    {
+      address: opts.address ?? FAY,
+      late: opts.late ?? false,
+      eip6963Only: opts.eip6963Only ?? false,
+      decryptValues: Object.fromEntries(Object.entries(opts.decryptValues ?? {}).map(([k, v]) => [k.toLowerCase(), v])),
+      rpc: RPC,
+      receiptPollMs: opts.receiptPollMs ?? 250,
+      receiptTimeoutMs: opts.receiptTimeoutMs ?? 30_000,
+    },
+  );
+}
+
+/** Text that appeared at any time since the page loaded. */
+export const everShown = (page: Page) => page.evaluate(() => (window as unknown as { __seenText: string[] }).__seenText.join("\n----\n"));
+
+export const fw = {
+  setAccount: (page: Page, a: string | null) => page.evaluate((x) => (window as unknown as { __fw: { setAccount(a: string | null): void } }).__fw.setAccount(x), a),
+  hold: (page: Page, n: string) => page.evaluate((x) => (window as unknown as { __fw: { hold(n: string): void } }).__fw.hold(x), n),
+  open: (page: Page, n: string) => page.evaluate((x) => (window as unknown as { __fw: { open(n: string): void } }).__fw.open(x), n),
+  waiting: (page: Page, n: string) => page.evaluate((x) => (window as unknown as { __fw: { waiting(n: string): number } }).__fw.waiting(x), n),
+  listenerCount: (page: Page, ev: string) => page.evaluate((x) => (window as unknown as { __fw: { listenerCount(e: string): number } }).__fw.listenerCount(x), ev),
+  emit: (page: Page, ev: string, a: unknown) => page.evaluate(([e, x]) => (window as unknown as { __fw: { emit(e: string, a: unknown): void } }).__fw.emit(e as string, x), [ev, a] as const),
+  inject: (page: Page) => page.evaluate(() => (window as unknown as { __fw: { inject(): void } }).__fw.inject()),
+};
+
+/** localStorage pending-join record for a wallet (any round), or null. */
+export const storedPending = (page: Page, wallet: string) =>
+  page.evaluate(
+    ([c, w]) => {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i)!;
+        if (k.startsWith(`exitfair:pending-join:${c}:`) && k.endsWith(`:${w}`)) return { key: k, value: JSON.parse(localStorage.getItem(k)!) };
+      }
+      return null;
+    },
+    [EXITFAIR_ADDRESS.toLowerCase(), wallet.toLowerCase()] as const,
+  );

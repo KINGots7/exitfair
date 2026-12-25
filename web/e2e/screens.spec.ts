@@ -16,8 +16,16 @@ for (const vp of VIEWPORTS) {
       await waitForRound(page);
       const err = page.getByTestId("error-message");
       await expect(err).toHaveAttribute("data-kind", "no-wallet");
-      await expect(err).toContainText("No wallet found");
-      await expect(page.getByTestId("error-action")).toHaveText("Reload");
+      if (vp.width <= 640) {
+        // Narrow viewport counts as a phone: open the page inside the MetaMask app, or copy the link.
+        await expect(err).toContainText("Open this page in your wallet app");
+        await expect(page.getByTestId("open-in-metamask")).toHaveText("Open in MetaMask");
+        await expect(page.getByTestId("error-action")).toHaveText("Copy link");
+      } else {
+        await expect(err).toContainText("No wallet found");
+        await expect(page.getByTestId("error-action")).toHaveText("Reload");
+        await expect(page.getByTestId("open-in-metamask")).toHaveCount(0);
+      }
       await expect(page.getByTestId("capsule")).toHaveAttribute("data-capsule-state", "empty");
       await expect(page.getByTestId("observer-count")).toHaveAttribute("data-status", /ok|error/);
       await expect(page.getByRole("heading", { name: "What ExitFair can't hide" })).toBeVisible();

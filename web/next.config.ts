@@ -19,6 +19,9 @@ const nextConfig: NextConfig = {
   // The SDK is only ever imported dynamically inside client-side effects / event handlers
   // (see lib/fhe.ts). Keep it out of any server bundle just in case.
   serverExternalPackages: ["@zama-fhe/sdk", "@fhevm/sdk"],
+  // Always inline this flag so normal builds compile the offline test hooks of lib/e2e.ts out entirely
+  // ("1" only when playwright.config.ts builds for e2e/wallet-safety.spec.ts).
+  env: { NEXT_PUBLIC_EXITFAIR_E2E: process.env.NEXT_PUBLIC_EXITFAIR_E2E === "1" ? "1" : "0" },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

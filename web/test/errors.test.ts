@@ -1,12 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { classifyError, errorView, FlowError, isUserRejection, revertName, type ErrorKind } from "@/lib/errors";
+import { classifyError, errorView, FlowError, isUserRejection, metamaskDeepLink, revertName, type ErrorKind } from "@/lib/errors";
 
 const ALL: ErrorKind[] = [
   "no-wallet", "wrong-network", "no-gas", "not-listed", "already-joined", "round-closed", "deadline-passed",
-  "relayer-slow", "relayer-down", "rejected", "tx-failed", "tx-unconfirmed", "rpc-down", "list-mismatch", "stale-seal", "unknown",
+  "relayer-slow", "relayer-down", "rejected", "tx-failed", "tx-unconfirmed", "tx-dropped", "rpc-down", "list-mismatch", "stale-seal", "unknown",
 ];
 
 describe("errorView", () => {
+  it("a sent but unconfirmed join: BscScan link, never 'nothing was changed'", () => {
+    const h = "0x" + "ab".repeat(32);
+    const v = errorView("tx-unconfirmed", { phase: "join", txHash: h });
+    expect(v.title).toBe("Transaction sent, not confirmed yet");
+    expect(v.link).toEqual({ href: `https://testnet.bscscan.com/tx/${h}`, label: "See it on BscScan", testId: "error-tx-link" });
+    expect(v.body).not.toMatch(/nothing was (changed|sent)/i);
+    for (const k of ["tx-failed", "tx-dropped", "tx-unconfirmed"] as const) expect(errorView(k, { phase: "join" }).body).not.toMatch(/nothing was changed/i);
+    expect(errorView("unknown", { phase: "join" }).body).not.toMatch(/nothing was changed/i);
+  });
+
+  it("phone without a wallet: Open in MetaMask deep link next to Copy link", () => {
+    const url = metamaskDeepLink({ host: "exitfair.vercel.app", pathname: "/", search: "?x=1" });
+    expect(url).toBe("https://metamask.app.link/dapp/exitfair.vercel.app/?x=1");
+    const v = errorView("no-wallet", { mobile: true, metamaskUrl: url });
+    expect(v.action).toBe("copy-link");
+    expect(v.link).toEqual({ href: url, label: "Open in MetaMask", testId: "open-in-metamask" });
+    expect(errorView("no-wallet", { mobile: false, metamaskUrl: url }).link).toBeUndefined();
+  });
+
   it("gives every kind a title, a body and one action", () => {
     for (const k of ALL) {
       const v = errorView(k, { roundId: "3" });

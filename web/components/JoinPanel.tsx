@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { EXPLORER } from "@/lib/config";
-import { errorView, type ErrorView } from "@/lib/errors";
+import { errorView, metamaskDeepLink, type ErrorView } from "@/lib/errors";
 import {
   BUCKET_CHOICES,
   coinLabel,
@@ -20,7 +20,10 @@ import { useJoinFlow } from "@/hooks/useJoinFlow";
 import CapsuleStage from "./CapsuleStage";
 import ErrorBox from "./ErrorBox";
 
-const isMobile = () => typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+/** Phone: mobile user agent or a narrow viewport. */
+const isMobile = () =>
+  typeof navigator !== "undefined" &&
+  (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (typeof window !== "undefined" && window.matchMedia?.("(max-width: 640px)").matches));
 
 function Row({ k, children, testId, value }: { k: string; children: React.ReactNode; testId?: string; value?: string }) {
   return (
@@ -53,8 +56,18 @@ export default function JoinPanel() {
 
   // ---------------------------------------------------------------- error to show (action error first)
   const raw = f.error ?? wallet.error ?? f.blocker;
+  const mobile = raw?.kind === "no-wallet" && isMobile();
+  const txHash = raw?.kind === "tx-unconfirmed" ? f.pending?.hash : raw?.kind === "tx-failed" ? f.joinRes?.hash : undefined;
   let view: ErrorView | null = raw
-    ? errorView(raw.kind, { phase: raw.phase, mobile: isMobile(), roundId, chainId: wallet.chainId, detail: raw.detail })
+    ? errorView(raw.kind, {
+        phase: raw.phase,
+        mobile,
+        roundId,
+        chainId: wallet.chainId,
+        detail: raw.detail,
+        txHash,
+        metamaskUrl: mobile ? metamaskDeepLink(window.location) : undefined,
+      })
     : null;
   if (view && view.action === "copy-link" && copied) view = { ...view, actionLabel: "Link copied" };
 
@@ -77,6 +90,10 @@ export default function JoinPanel() {
         wallet.switchChain();
         return;
       case "check-again":
+        if (raw.kind === "tx-unconfirmed") {
+          f.recheckPending(); // polls the receipt now; Join stays locked until the chain answers
+          return;
+        }
         f.clearError();
         wallet.clearError();
         wallet.refreshAccount();
@@ -109,18 +126,21 @@ export default function JoinPanel() {
   };
 
   // ---------------------------------------------------------------- which pane
-  type Pane = "connect" | "checking" | "intro" | "choose" | "final" | "joined" | "opened" | "none";
+  type Pane = "connect" | "checking" | "intro" | "choose" | "final" | "pending" | "joined" | "opened" | "none";
   let pane: Pane;
   if (!wallet.account) pane = "connect";
   else if (f.hasJoined) pane = f.capsule === "open" ? "opened" : "joined";
+  else if (f.pending) pane = "pending";
   else if (wallet.joined === null || eligibility.kind === "loading") pane = raw ? "none" : "checking";
   else if (eligibility.kind === "listed" && (!f.blocker || f.blocker.kind === "no-gas")) pane = f.stage;
   else pane = "none";
-  const barStep = { connect: 0, checking: 0, none: 0, intro: 1, choose: 2, final: 3, joined: 4, opened: 5 }[pane];
+  const barStep = { connect: 0, checking: 0, none: 0, intro: 1, choose: 2, final: 3, pending: 3, joined: 4, opened: 5 }[pane];
   const blocked = !!f.blocker;
 
   // ---------------------------------------------------------------- capsule caption (words, never shade alone)
-  const caption = f.encrypting
+  const caption = f.pending && !f.hasJoined
+    ? "Joining the round"
+    : f.encrypting
     ? "Encrypting in this browser"
     : f.joining === "simulating"
       ? "Checking the round"
@@ -142,11 +162,12 @@ export default function JoinPanel() {
 
   const listedClaim = eligibility.kind === "listed" ? eligibility.claim : null;
   const encState = f.encrypting ? "running" : f.encryptionValid ? "done" : f.encrypted ? "stale" : "idle";
-  const joinState = f.joining ?? f.joinRes?.status ?? "idle";
+  const joinState = f.joining ?? (f.pending ? "pending" : f.joinRes?.status) ?? "idle";
 
-  const txLink = f.joinRes && (
-    <a data-testid="join-tx-link" className="plain lnk" href={`${EXPLORER}/tx/${f.joinRes.hash}`} target="_blank" rel="noreferrer">
-      See the transaction {short(f.joinRes.hash, 6)} on BscScan
+  const txHashShown = f.pending?.hash ?? f.joinRes?.hash;
+  const txLink = txHashShown && (
+    <a data-testid="join-tx-link" className="plain lnk" href={`${EXPLORER}/tx/${txHashShown}`} target="_blank" rel="noreferrer">
+      See the transaction {short(txHashShown, 6)} on BscScan
     </a>
   );
 
@@ -326,7 +347,7 @@ export default function JoinPanel() {
                     className="go"
                     data-testid="join-button"
                     onClick={f.join}
-                    disabled={!f.confirmFinal || !f.encryptionValid || !!f.joining || blocked || eligibility.kind !== "listed"}
+                    disabled={!f.confirmFinal || !f.encryptionValid || !!f.joining || !!f.pending || blocked || eligibility.kind !== "listed"}
                   >
                     {f.joining === "simulating"
                       ? "Checking the round"
@@ -347,6 +368,24 @@ export default function JoinPanel() {
                   {(joinState === "mining" || joinState === "pending") && "Sent. Waiting for the receipt."}
                   {joinState === "reverted" && "The transaction was reverted."}
                   {txLink}
+                </div>
+              </>
+            )}
+
+            {pane === "pending" && f.pending && (
+              <>
+                <h2>Your join was sent</h2>
+                <p>
+                  BSC testnet has not confirmed it yet. Join stays locked until it does, so you can&apos;t join twice. You can close this page: it
+                  picks the transaction up again when you come back with this wallet.
+                </p>
+                <div className="act">
+                  <button type="button" className="go" data-testid="join-button" disabled>
+                    Waiting for the receipt
+                  </button>
+                </div>
+                <div className="st" data-testid="join-status" data-state="pending" data-hash={f.pending.hash} aria-live="polite">
+                  {f.pendingNote ? "Sent, not confirmed yet." : "Sent. Waiting for the receipt."} {txLink}
                 </div>
               </>
             )}

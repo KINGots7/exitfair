@@ -20,6 +20,11 @@ export default function ErrorBox({ view, onAction, busy, testId }: { view: Error
         >
           {view.actionLabel}
         </button>
+        {view.link && (
+          <a className="plain lnk" data-testid={view.link.testId} href={view.link.href} target="_blank" rel="noreferrer">
+            {view.link.label}
+          </a>
+        )}
       </div>
     </div>
   );

@@ -1,0 +1,219 @@
+import { describe, expect, it } from "vitest";
+import type { Hex } from "viem";
+import {
+  clearPending,
+  decidePending,
+  DEFAULT_RECEIPT_POLL_MS,
+  DEFAULT_RECEIPT_TIMEOUT_MS,
+  findPendingForWallet,
+  loadPending,
+  pendingKey,
+  savePending,
+  watchPendingJoin,
+  type KV,
+  type PendingJoin,
+  type ReceiptLite,
+  type WatchDeps,
+} from "@/lib/pending-tx";
+
+const C = "0x5B5FcA6321234E7c206Da9Cf83d0FA8A41309Fe7";
+const A = "0x4692A6D8eAd58ad8ef05B9DF8f7E28fA1B863E1d";
+const B = "0x0a5AD7269A07f338398f4f18cB644F37c3D2bE9C";
+const H1 = ("0x" + "a1".repeat(32)) as Hex;
+const H2 = ("0x" + "b2".repeat(32)) as Hex;
+
+function memStorage(): KV & { map: Map<string, string> } {
+  const map = new Map<string, string>();
+  return {
+    map,
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => void map.set(k, v),
+    removeItem: (k) => void map.delete(k),
+    key: (i) => [...map.keys()][i] ?? null,
+    get length() {
+      return map.size;
+    },
+  };
+}
+
+const rec = (o: Partial<PendingJoin> = {}): PendingJoin => ({ hash: H1, roundId: "3", wallet: A.toLowerCase(), sentAt: 1_000, ...o });
+
+describe("pending join storage", () => {
+  it("key is (contract, roundId, wallet) lower-cased", () => {
+    expect(pendingKey(C, 3n, A)).toBe(`exitfair:pending-join:${C.toLowerCase()}:3:${A.toLowerCase()}`);
+    expect(pendingKey(C.toLowerCase(), "3", A.toUpperCase().replace("0X", "0x"))).toBe(pendingKey(C, 3n, A));
+  });
+
+  it("save -> load -> find round-trips, and is per wallet", () => {
+    const s = memStorage();
+    expect(savePending(s, C, rec({ wallet: A }))).toBe(true);
+    expect(loadPending(s, C, "3", A)).toEqual(rec());
+    expect(loadPending(s, C, "3", B)).toBeNull();
+    expect(loadPending(s, C, "4", A)).toBeNull();
+    expect(findPendingForWallet(s, C, A)?.hash).toBe(H1);
+    expect(findPendingForWallet(s, C, B)).toBeNull();
+    expect(findPendingForWallet(s, "0x" + "00".repeat(20), A)).toBeNull();
+  });
+
+  it("find returns the newest pending record across rounds", () => {
+    const s = memStorage();
+    savePending(s, C, rec({ roundId: "3", sentAt: 1 }));
+    savePending(s, C, rec({ roundId: "4", hash: H2, sentAt: 2 }));
+    expect(findPendingForWallet(s, C, A)?.hash).toBe(H2);
+  });
+
+  it("garbage or tampered records are ignored", () => {
+    const s = memStorage();
+    s.setItem(pendingKey(C, "3", A), "{not json");
+    expect(loadPending(s, C, "3", A)).toBeNull();
+    s.setItem(pendingKey(C, "3", A), JSON.stringify({ ...rec(), hash: "0x1234" }));
+    expect(loadPending(s, C, "3", A)).toBeNull();
+    s.setItem(pendingKey(C, "3", A), JSON.stringify({ ...rec(), wallet: B.toLowerCase() }));
+    expect(loadPending(s, C, "3", A)).toBeNull();
+  });
+
+  it("clear removes only the same hash (an old watcher can't wipe a newer send)", () => {
+    const s = memStorage();
+    savePending(s, C, rec({ hash: H2 }));
+    clearPending(s, C, rec({ hash: H1 }));
+    expect(loadPending(s, C, "3", A)?.hash).toBe(H2);
+    clearPending(s, C, rec({ hash: H2 }));
+    expect(loadPending(s, C, "3", A)).toBeNull();
+  });
+
+  it("never throws when storage is unavailable or broken", () => {
+    const broken: KV = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("quota");
+      },
+      removeItem: () => {
+        throw new Error("blocked");
+      },
+      key: () => {
+        throw new Error("blocked");
+      },
+      length: 1,
+    };
+    expect(savePending(broken, C, rec())).toBe(false);
+    expect(loadPending(broken, C, "3", A)).toBeNull();
+    expect(findPendingForWallet(broken, C, A)).toBeNull();
+    expect(() => clearPending(broken, C, rec())).not.toThrow();
+    expect(savePending(null, C, rec())).toBe(false);
+    expect(findPendingForWallet(null, C, A)).toBeNull();
+  });
+});
+
+const ok: ReceiptLite = { status: "success", blockNumber: 10n, gasUsed: 21_000n };
+const bad: ReceiptLite = { status: "reverted", blockNumber: 11n, gasUsed: 30_000n };
+
+describe("decidePending (lock release rules)", () => {
+  it("status 1 -> joined, status 0 -> reverted", () => {
+    expect(decidePending({ receipt: ok, txNonce: null, accountNonce: null })).toBe("joined");
+    expect(decidePending({ receipt: bad, txNonce: 5, accountNonce: 9 })).toBe("reverted");
+  });
+  it("dropped only when the tx nonce is known and the mined nonce moved past it", () => {
+    expect(decidePending({ receipt: null, txNonce: 5, accountNonce: 6 })).toBe("dropped");
+    expect(decidePending({ receipt: null, txNonce: 5, accountNonce: 5 })).toBe("pending");
+    expect(decidePending({ receipt: null, txNonce: null, accountNonce: 99 })).toBe("pending");
+    expect(decidePending({ receipt: null, txNonce: 5, accountNonce: null })).toBe("pending");
+  });
+  it("defaults are sensible for production", () => {
+    expect(DEFAULT_RECEIPT_POLL_MS).toBeGreaterThanOrEqual(2_000);
+    expect(DEFAULT_RECEIPT_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000);
+  });
+});
+
+type Step = { receipt?: ReceiptLite | null | "throw"; tx?: number | null; mined?: number };
+
+/** Fake RPC driven by a script of poll results; a virtual clock advances one pollMs per sleep. */
+function fakeDeps(steps: Step[]) {
+  let i = 0;
+  let clock = 1_000;
+  const calls: string[] = [];
+  const cur = () => steps[Math.min(i, steps.length - 1)];
+  const deps: WatchDeps = {
+    async getReceipt() {
+      calls.push("receipt");
+      const r = cur().receipt;
+      if (r === "throw") throw new Error("HTTP 503");
+      return r ?? null;
+    },
+    async getTxNonce() {
+      calls.push("tx");
+      return cur().tx ?? null;
+    },
+    async getMinedNonce() {
+      calls.push("nonce");
+      return cur().mined ?? 0;
+    },
+    now: () => clock,
+    sleep: async (ms) => {
+      clock += ms;
+      i++;
+    },
+  };
+  return { deps, calls };
+}
+
+describe("watchPendingJoin", () => {
+  const signal = () => new AbortController().signal;
+
+  it("keeps polling through RPC errors and the timeout, then reports joined", async () => {
+    const { deps } = fakeDeps([{ receipt: "throw" }, { receipt: null }, { receipt: null }, { receipt: null }, { receipt: ok }]);
+    const ev = { timeouts: 0, rpc: 0 };
+    const r = await watchPendingJoin(rec(), deps, { pollMs: 100, timeoutMs: 250, signal: signal() }, {
+      onTimeout: () => ev.timeouts++,
+      onRpcError: () => ev.rpc++,
+    });
+    expect(r).toEqual({ outcome: "joined", receipt: ok });
+    expect(ev).toEqual({ timeouts: 1, rpc: 1 });
+  });
+
+  it("reverted receipt releases the lock as reverted", async () => {
+    const { deps } = fakeDeps([{ receipt: null }, { receipt: bad }]);
+    expect(await watchPendingJoin(rec(), deps, { pollMs: 10, signal: signal() })).toEqual({ outcome: "reverted", receipt: bad });
+  });
+
+  it("dropped: nonce learned, mined nonce passes it, receipt still missing after a re-check", async () => {
+    const { deps, calls } = fakeDeps([{ tx: 7, mined: 7 }, { tx: 7, mined: 8 }]);
+    const nonces: number[] = [];
+    const r = await watchPendingJoin(rec(), deps, { pollMs: 10, signal: signal() }, { onNonce: (n) => nonces.push(n) });
+    expect(r).toEqual({ outcome: "dropped" });
+    expect(nonces).toEqual([7]);
+    expect(calls.slice(-2)).toEqual(["nonce", "receipt"]); // receipt re-checked after the nonce read
+  });
+
+  it("never claims dropped while the tx nonce is unknown", async () => {
+    const ac = new AbortController();
+    let polls = 0;
+    const deps: WatchDeps = {
+      getReceipt: async () => null,
+      getTxNonce: async () => null,
+      getMinedNonce: async () => 1_000,
+      sleep: async () => {
+        if (++polls === 20) ac.abort();
+      },
+    };
+    expect(await watchPendingJoin(rec(), deps, { pollMs: 1, signal: ac.signal })).toEqual({ outcome: "aborted" });
+    expect(polls).toBe(20);
+  });
+
+  it("a restored record (nonce already known, sentAt long ago) times out at once and can still be dropped", async () => {
+    const { deps, calls } = fakeDeps([{ mined: 4 }, { mined: 5 }]);
+    let timeouts = 0;
+    const r = await watchPendingJoin(rec({ nonce: 4, sentAt: -1_000_000 }), deps, { pollMs: 10, timeoutMs: 1_000, signal: signal() }, { onTimeout: () => timeouts++ });
+    expect(r).toEqual({ outcome: "dropped" });
+    expect(timeouts).toBe(1);
+    expect(calls).not.toContain("tx");
+  });
+
+  it("abort stops the loop without an outcome", async () => {
+    const ac = new AbortController();
+    ac.abort();
+    const { deps } = fakeDeps([{ receipt: ok }]);
+    expect(await watchPendingJoin(rec(), deps, { signal: ac.signal })).toEqual({ outcome: "aborted" });
+  });
+});

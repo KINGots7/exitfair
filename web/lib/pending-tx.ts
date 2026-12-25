@@ -1,0 +1,225 @@
+// Pending join transaction: persistence + receipt watcher.
+//
+// As soon as the wallet returns a join hash it is stored in localStorage under
+// (contract address, roundId, wallet). While a record exists for the connected wallet the Join button stays
+// locked - across reloads and wallet switches. The lock is released ONLY when:
+//   - the receipt has status 1  -> joined
+//   - the receipt has status 0  -> reverted (the user may try again)
+//   - the tx is confirmed dropped/replaced: the account's mined nonce moved past this tx's nonce and there is
+//     still no receipt for this hash.
+// RPC errors and timeouts never release it: they only switch the UI to "Transaction sent, not confirmed yet".
+// Pure (storage and RPC are injected): unit-tested in test/pending-tx.test.ts.
+import type { Hex } from "viem";
+
+export type PendingJoin = {
+  hash: Hex;
+  roundId: string;
+  /** Lower-cased sender address. */
+  wallet: string;
+  /** ms since epoch when the wallet returned the hash. */
+  sentAt: number;
+  /** Transaction nonce, once the RPC has shown the tx (used to confirm a drop/replacement). */
+  nonce?: number;
+};
+
+/** The parts of Storage we use (window.localStorage in the app, a Map-backed fake in unit tests). */
+export type KV = {
+  getItem(k: string): string | null;
+  setItem(k: string, v: string): void;
+  removeItem(k: string): void;
+  key(i: number): string | null;
+  readonly length: number;
+};
+
+export const PENDING_PREFIX = "exitfair:pending-join:";
+
+export const DEFAULT_RECEIPT_POLL_MS = 4_000;
+/** After this long without a receipt the UI says "Transaction sent, not confirmed yet" (polling continues). */
+export const DEFAULT_RECEIPT_TIMEOUT_MS = 180_000;
+
+export function pendingKey(contract: string, roundId: string | bigint, wallet: string): string {
+  return `${PENDING_PREFIX}${contract.toLowerCase()}:${roundId.toString()}:${wallet.toLowerCase()}`;
+}
+
+const isHash = (h: unknown): h is Hex => typeof h === "string" && /^0x[0-9a-fA-F]{64}$/.test(h);
+
+function parse(raw: string | null, wallet: string, roundId?: string): PendingJoin | null {
+  if (!raw) return null;
+  try {
+    const r = JSON.parse(raw) as Partial<PendingJoin>;
+    if (!isHash(r.hash) || typeof r.roundId !== "string" || typeof r.wallet !== "string" || typeof r.sentAt !== "number") return null;
+    if (r.wallet.toLowerCase() !== wallet.toLowerCase()) return null;
+    if (roundId !== undefined && r.roundId !== roundId) return null;
+    const out: PendingJoin = { hash: r.hash, roundId: r.roundId, wallet: r.wallet.toLowerCase(), sentAt: r.sentAt };
+    if (typeof r.nonce === "number" && Number.isInteger(r.nonce) && r.nonce >= 0) out.nonce = r.nonce;
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** Never throws (storage can be full, disabled or blocked). Returns false if the write failed. */
+export function savePending(s: KV | null, contract: string, rec: PendingJoin): boolean {
+  if (!s) return false;
+  try {
+    const clean: PendingJoin = { ...rec, wallet: rec.wallet.toLowerCase() };
+    s.setItem(pendingKey(contract, rec.roundId, rec.wallet), JSON.stringify(clean));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadPending(s: KV | null, contract: string, roundId: string | bigint, wallet: string): PendingJoin | null {
+  if (!s) return null;
+  try {
+    return parse(s.getItem(pendingKey(contract, roundId, wallet)), wallet, roundId.toString());
+  } catch {
+    return null;
+  }
+}
+
+/** Any pending join of this wallet on this contract, whatever the round (newest first). */
+export function findPendingForWallet(s: KV | null, contract: string, wallet: string): PendingJoin | null {
+  if (!s) return null;
+  const prefix = `${PENDING_PREFIX}${contract.toLowerCase()}:`;
+  const suffix = `:${wallet.toLowerCase()}`;
+  let best: PendingJoin | null = null;
+  try {
+    for (let i = 0; i < s.length; i++) {
+      const k = s.key(i);
+      if (!k || !k.startsWith(prefix) || !k.endsWith(suffix)) continue;
+      const r = parse(s.getItem(k), wallet);
+      if (r && (!best || r.sentAt > best.sentAt)) best = r;
+    }
+  } catch {
+    return best;
+  }
+  return best;
+}
+
+/** Removes the record only if it still holds this hash (a newer send is never wiped by an old watcher). */
+export function clearPending(s: KV | null, contract: string, rec: Pick<PendingJoin, "roundId" | "wallet" | "hash">): void {
+  if (!s) return;
+  try {
+    const k = pendingKey(contract, rec.roundId, rec.wallet);
+    const cur = parse(s.getItem(k), rec.wallet);
+    if (!cur || cur.hash.toLowerCase() === rec.hash.toLowerCase()) s.removeItem(k);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function browserStorage(): KV | null {
+  try {
+    return typeof window !== "undefined" ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+// ------------------------------------------------------------------------------------------- decision + watcher
+
+export type ReceiptLite = { status: "success" | "reverted"; blockNumber: bigint; gasUsed: bigint };
+
+export type PendingOutcome = "joined" | "reverted" | "dropped" | "pending";
+
+/**
+ * One poll's verdict. `accountNonce` is the sender's MINED transaction count (blockTag "latest").
+ * Dropped/replaced is only claimed when the tx nonce is known AND the mined count moved past it AND there is no
+ * receipt for our hash.
+ */
+export function decidePending(c: { receipt: ReceiptLite | null; txNonce: number | null | undefined; accountNonce: number | null | undefined }): PendingOutcome {
+  if (c.receipt) return c.receipt.status === "success" ? "joined" : "reverted";
+  if (c.txNonce === null || c.txNonce === undefined || c.accountNonce === null || c.accountNonce === undefined) return "pending";
+  return c.accountNonce > c.txNonce ? "dropped" : "pending";
+}
+
+export type WatchDeps = {
+  /** null = no receipt yet. Throws on RPC failure. */
+  getReceipt(hash: Hex): Promise<ReceiptLite | null>;
+  /** null = the tx is not visible yet. Throws on RPC failure. */
+  getTxNonce(hash: Hex): Promise<number | null>;
+  /** Mined transaction count of the sender. Throws on RPC failure. */
+  getMinedNonce(wallet: string): Promise<number>;
+  now?: () => number;
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+};
+
+export type WatchEvents = {
+  /** No receipt within timeoutMs of sentAt (fires once). */
+  onTimeout?: () => void;
+  /** An RPC call failed while waiting (polling continues). */
+  onRpcError?: (e: unknown) => void;
+  /** The tx nonce became known (persist it). */
+  onNonce?: (nonce: number) => void;
+};
+
+export type WatchResult = { outcome: "joined" | "reverted" | "dropped"; receipt?: ReceiptLite } | { outcome: "aborted" };
+
+const defaultSleep = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+    const t = setTimeout(done, ms);
+    function done() {
+      clearTimeout(t);
+      signal.removeEventListener("abort", done);
+      resolve();
+    }
+    signal.addEventListener("abort", done);
+  });
+
+/** Polls until the pending join resolves (joined / reverted / dropped) or the signal aborts. Never gives up on its own. */
+export async function watchPendingJoin(
+  rec: PendingJoin,
+  deps: WatchDeps,
+  opts: { pollMs?: number; timeoutMs?: number; signal: AbortSignal },
+  ev: WatchEvents = {},
+): Promise<WatchResult> {
+  const pollMs = opts.pollMs ?? DEFAULT_RECEIPT_POLL_MS;
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_RECEIPT_TIMEOUT_MS;
+  const now = deps.now ?? Date.now;
+  const sleep = deps.sleep ?? defaultSleep;
+  let txNonce: number | null = rec.nonce ?? null;
+  let timedOut = false;
+
+  while (!opts.signal.aborted) {
+    try {
+      const receipt = await deps.getReceipt(rec.hash);
+      if (opts.signal.aborted) break;
+      let verdict = decidePending({ receipt, txNonce, accountNonce: null });
+      if (verdict === "pending") {
+        if (txNonce === null) {
+          const n = await deps.getTxNonce(rec.hash);
+          if (opts.signal.aborted) break;
+          if (n !== null) {
+            txNonce = n;
+            ev.onNonce?.(n);
+          }
+        }
+        if (txNonce !== null) {
+          const mined = await deps.getMinedNonce(rec.wallet);
+          if (opts.signal.aborted) break;
+          if (decidePending({ receipt: null, txNonce, accountNonce: mined }) === "dropped") {
+            // Re-check the receipt AFTER reading the nonce: if our tx was the one mined, its receipt exists now.
+            const again = await deps.getReceipt(rec.hash);
+            if (opts.signal.aborted) break;
+            verdict = decidePending({ receipt: again, txNonce, accountNonce: mined });
+            if (again) return { outcome: verdict as "joined" | "reverted", receipt: again };
+          }
+        }
+      }
+      if (verdict === "joined" || verdict === "reverted") return { outcome: verdict, receipt: receipt! };
+      if (verdict === "dropped") return { outcome: "dropped" };
+    } catch (e) {
+      if (opts.signal.aborted) break;
+      ev.onRpcError?.(e);
+    }
+    if (!timedOut && now() - rec.sentAt >= timeoutMs) {
+      timedOut = true;
+      ev.onTimeout?.();
+    }
+    await sleep(pollMs, opts.signal);
+  }
+  return { outcome: "aborted" };
+}

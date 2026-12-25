@@ -25,7 +25,10 @@ export default defineConfig({
   webServer: process.env.BASE_URL
     ? undefined
     : {
+        // NEXT_PUBLIC_EXITFAIR_E2E=1 compiles in the offline test hooks of lib/e2e.ts (used only when a test injects
+        // window.__EXITFAIR_E2E__; every other test runs the normal code paths). Normal builds never contain them.
         command: `npm run build && npx next start -p ${PORT}`,
+        env: { NEXT_PUBLIC_EXITFAIR_E2E: "1" },
         url: BASE_URL,
         timeout: 240_000,
         reuseExistingServer: !process.env.CI,

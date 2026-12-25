@@ -7,6 +7,7 @@ import { bscTestnet } from "viem/chains";
 import type { ZamaSDK } from "@zama-fhe/sdk";
 import { ENCRYPT_WORKER_URL, EXITFAIR_ADDRESS, RPC_URL } from "./config";
 import { isUserRejection as isRejection } from "./errors";
+import { e2eHooks } from "./e2e";
 
 type SdkModules = {
   core: typeof import("@zama-fhe/sdk");
@@ -66,6 +67,8 @@ export function resetSdk() {
 }
 
 export async function encryptMinBucket(ethereum: EIP1193Provider, account: Address, bucket: number) {
+  const mock = e2eHooks()?.fhe; // offline e2e build only (lib/e2e.ts); undefined in normal builds
+  if (mock) return mock.encrypt(account, bucket);
   const sdk = await getSdk(ethereum, account);
   const { encryptedValues, inputProof } = await sdk.encrypt({
     values: [{ value: BigInt(bucket), type: "euint8" }],
@@ -77,6 +80,8 @@ export async function encryptMinBucket(ethereum: EIP1193Provider, account: Addre
 
 /** EIP-712 user decryption (the wallet is asked to sign a decrypt permit on first use). */
 export async function userDecrypt(ethereum: EIP1193Provider, account: Address, handles: Hex[]) {
+  const mock = e2eHooks()?.fhe; // offline e2e build only (lib/e2e.ts); undefined in normal builds
+  if (mock) return mock.decrypt(account, handles);
   const sdk = await getSdk(ethereum, account);
   const out = await sdk.decryption.decryptValues(handles.map((h) => ({ encryptedValue: h, contractAddress: EXITFAIR_ADDRESS })));
   return out as Record<string, bigint | boolean | string>;
