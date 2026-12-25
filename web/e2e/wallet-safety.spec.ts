@@ -1,4 +1,5 @@
-// Wallet-safety regressions: stale-account guard, pending-tx lock, late wallet detection, phone without wallet.
+// Wallet-safety regressions: stale-account guard, pending-tx lock, late wallet detection, phone without wallet,
+// provider-scoped chainId on reload (both reply orders), sped-up / cancelled / unreadable replaced joins.
 // Fully offline and deterministic: the public RPC is answered by MockChain (e2e/mocks.ts), every other external
 // request is answered 503 and must not happen, the wallet is a mock EIP-1193 provider and the Zama SDK is replaced
 // by the build-time-gated stand-in of lib/e2e.ts (playwright.config.ts builds with NEXT_PUBLIC_EXITFAIR_E2E=1).
@@ -340,5 +341,177 @@ test("(h) reverted join (receipt status 0x0): lock cleared, reverted error box, 
   await expect(capsule).toHaveAttribute("data-capsule-pulses", "0");
   await expect(page.getByTestId("join-button")).toBeEnabled(); // lock released
   await checkLayout(page);
+  await done(page, errors, chain);
+});
+
+// ------------------------------------------------------------------ chainId belongs to the provider (BUG 1)
+// On load the wallet answers eth_accounts (which starts a new account session) and eth_chainId. The chainId must
+// be kept whatever order the two replies arrive in.
+const REPLY_ORDERS = [
+  { name: "eth_accounts first", delays: { accounts: 0, chainId: 700 } },
+  { name: "eth_chainId first", delays: { accounts: 700, chainId: 0 } },
+] as const;
+
+for (const order of REPLY_ORDERS) {
+  test(`(i) reload, already connected + already joined, ${order.name}: 'BSC testnet' and 'Open my capsule' enabled`, async ({ page }) => {
+    const chain = new MockChain({ joined: [FAY] });
+    const errors = await setup(page, chain, { delays: order.delays });
+    await page.goto("/#join");
+    await waitForRound(page);
+    await connect(page);
+    await page.reload(); // returning user: the wallet remembers the site, eth_accounts answers silently
+    await waitForRound(page);
+    await expect(address(page)).toHaveAttribute("data-address", FAY);
+    const status = page.getByTestId("chain-status");
+    await expect(status).toHaveText("BSC testnet");
+    await expect(status).toHaveAttribute("data-ok", "true");
+    await expect(page.getByTestId("already-joined")).toBeVisible();
+    await expect(page.getByTestId("sdk-status")).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
+    const btn = page.getByTestId("decrypt-button");
+    await expect(btn).toHaveText("Open my capsule");
+    await expect(btn).toBeEnabled();
+    await expect(page.getByTestId("error-message")).toHaveCount(0);
+    await page.waitForTimeout(1000); // later replies (the delayed one included) must not knock the chain back to unknown
+    await expect(status).toHaveText("BSC testnet");
+    await expect(btn).toBeEnabled();
+    await done(page, errors, chain);
+  });
+
+  test(`(j) reload on the wrong network (chain 56), ${order.name}: wrong-network warning, capsule stays closed`, async ({ page }) => {
+    const chain = new MockChain({ joined: [FAY] });
+    const errors = await setup(page, chain, { chainId: "0x38", delays: order.delays });
+    await page.goto("/#join");
+    await waitForRound(page);
+    await connect(page);
+    await page.reload();
+    await waitForRound(page);
+    await expect(address(page)).toHaveAttribute("data-address", FAY);
+    const status = page.getByTestId("chain-status");
+    await expect(status).toHaveText("Wrong network (chain 56)");
+    await expect(status).toHaveAttribute("data-ok", "false");
+    const err = page.getByTestId("error-message");
+    await expect(err).toHaveAttribute("data-kind", "wrong-network");
+    await expect(err).toContainText("Your wallet is on another network");
+    await expect(page.getByTestId("error-action")).toHaveText("Switch network");
+    await expect(page.getByTestId("decrypt-button")).toBeDisabled();
+    await done(page, errors, chain);
+  });
+}
+
+test("(i2) accountsChanged never clears the chain; chainChanged updates it", async ({ page }) => {
+  const chain = new MockChain({ joined: [FAY, ELI] });
+  const errors = await setup(page, chain, { delays: { accounts: 0, chainId: 500 } });
+  await page.goto("/#join");
+  await waitForRound(page);
+  await connect(page);
+  const status = page.getByTestId("chain-status");
+  await expect(status).toHaveText("BSC testnet");
+  const mark = (await everShown(page)).length;
+  await fw.setAccount(page, ELI);
+  await expect(address(page)).toHaveAttribute("data-address", ELI);
+  await expect(status).toHaveText("BSC testnet");
+  await fw.setAccount(page, FAY);
+  await expect(address(page)).toHaveAttribute("data-address", FAY);
+  await expect(status).toHaveText("BSC testnet");
+  expect((await everShown(page)).slice(mark)).not.toContain("Network unknown");
+  await fw.emit(page, "chainChanged", "0x38");
+  await expect(status).toHaveText("Wrong network (chain 56)");
+  await fw.emit(page, "chainChanged", "0x61");
+  await expect(status).toHaveText("BSC testnet");
+  await done(page, errors, chain);
+});
+
+// ------------------------------------------------------------------ replaced join tx: ask the contract (BUG 2)
+/** Send a join and wait until the watcher has learned (and stored) its nonce. */
+async function sendJoinAndLearnNonce(page: Page, chain: MockChain) {
+  const hash = await sendJoin(page, chain);
+  await expect.poll(async () => (await storedPending(page, FAY))?.value.nonce).toBe(chain.tx(hash).nonce);
+  return hash;
+}
+
+test("(k) sped-up join: nonce moved past, no receipt, hasEverJoined true -> lock cleared, joined, 'Open my capsule'", async ({ page }) => {
+  const chain = new MockChain();
+  const errors = await setup(page, chain, {
+    decryptValues: { [handlesOf(FAY).minBucket]: "3", [handlesOf(FAY).remainingClaim]: "15000000" },
+  });
+  await page.goto("/#join");
+  await waitForRound(page);
+  await connect(page);
+  await sealAndConfirm(page);
+  const hash = await sendJoinAndLearnNonce(page, chain);
+
+  chain.replace(hash, { joined: true }); // the wallet's "Speed up" tx joined; ours never gets a receipt
+  const status = page.getByTestId("join-status");
+  await expect(status).toHaveAttribute("data-state", "replaced");
+  await expect(status).toContainText("Joined (your wallet replaced the original transaction)");
+  await expect.poll(() => storedPending(page, FAY)).toBeNull();
+  await expect(page.getByRole("heading", { name: "You're in Round 3" })).toBeVisible();
+  await expect(page.getByTestId("eligibility")).toHaveText("Joined");
+  await expect(page.getByTestId("capsule")).toHaveAttribute("data-capsule-state", "joined");
+  await expect(page.getByTestId("error-message")).toHaveCount(0);
+  const shown = await everShown(page);
+  expect(shown).not.toMatch(/never reached the chain/i);
+  expect(shown).not.toMatch(/have not joined/i);
+
+  const btn = page.getByTestId("decrypt-button");
+  await expect(btn).toHaveText("Open my capsule");
+  await expect(btn).toBeEnabled();
+  await btn.click();
+  await expect(page.getByTestId("decrypted-min-bucket")).toHaveAttribute("data-value", "3");
+  await expect(page.getByTestId("capsule")).toHaveAttribute("data-capsule-state", "open");
+  await checkLayout(page);
+  await done(page, errors, chain);
+});
+
+test("(l) cancelled / dropped join: nonce moved past, no receipt, hasEverJoined false -> lock cleared, 'replaced or dropped', Join enabled", async ({ page }) => {
+  const chain = new MockChain();
+  const errors = await setup(page, chain);
+  await page.goto("/#join");
+  await waitForRound(page);
+  await connect(page);
+  await sealAndConfirm(page);
+  const hash = await sendJoinAndLearnNonce(page, chain);
+
+  chain.replace(hash, { joined: false }); // cancelled: another tx with our nonce, no join
+  const err = page.getByTestId("error-message");
+  await expect(err).toHaveAttribute("data-kind", "tx-dropped");
+  await expect(err).toContainText("Your join transaction was replaced or dropped");
+  await expect(err).toContainText("has not joined");
+  await expect(page.getByTestId("error-action")).toHaveText("Join again");
+  await expect.poll(() => storedPending(page, FAY)).toBeNull();
+  await expect(page.getByTestId("capsule")).toHaveAttribute("data-capsule-state", "sealed");
+  await expect(page.getByTestId("join-button")).toBeEnabled(); // they can try again
+  await checkLayout(page);
+  await done(page, errors, chain);
+});
+
+test("(m) hasEverJoined read fails after the nonce moved: stays locked and keeps checking, then resolves when it works", async ({ page }) => {
+  const chain = new MockChain();
+  const errors = await setup(page, chain);
+  await page.goto("/#join");
+  await waitForRound(page);
+  await connect(page);
+  await sealAndConfirm(page);
+  const hash = await sendJoinAndLearnNonce(page, chain);
+
+  chain.failJoinedRead = true;
+  chain.replace(hash, { joined: true });
+  const reads0 = chain.joinedReads;
+  await expect.poll(() => chain.joinedReads, { timeout: 15_000 }).toBeGreaterThanOrEqual(reads0 + 3); // keeps checking
+  const err = page.getByTestId("error-message");
+  await expect(err).toHaveAttribute("data-kind", "tx-unconfirmed");
+  await expect(err).toContainText("Transaction sent, not confirmed yet");
+  await expect(page.getByTestId("join-status")).toHaveAttribute("data-state", "pending");
+  await expect(page.getByTestId("join-status")).toHaveAttribute("data-hash", hash);
+  await expect(page.getByTestId("join-button")).toBeDisabled();
+  expect((await storedPending(page, FAY))?.value.hash).toBe(hash); // record NOT cleared
+  const shown = await everShown(page);
+  expect(shown).not.toMatch(/replaced or dropped/i);
+  expect(shown).not.toMatch(/nothing was (changed|sent)/i);
+
+  chain.failJoinedRead = false; // the read works again: the sped-up join is recognised
+  await expect(page.getByTestId("join-status")).toHaveAttribute("data-state", "replaced", { timeout: 15_000 });
+  await expect.poll(() => storedPending(page, FAY)).toBeNull();
+  await expect(page.getByTestId("decrypt-button")).toHaveText("Open my capsule");
   await done(page, errors, chain);
 });

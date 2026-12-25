@@ -8,6 +8,10 @@
 //
 // Session guard: every account change / disconnect starts a new session (lib/session.ts) and resets balance,
 // hasEverJoined and errors at once. Reads started in an older session are dropped when they resolve.
+//
+// Chain guard: chainId belongs to the PROVIDER, not to the account session. eth_chainId reads are guarded by a
+// chain epoch that moves only when the provider changes, emits chainChanged, or disconnects - never on
+// accountsChanged - so a returning user's chainId is kept whatever order eth_accounts / eth_chainId answer in.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getAddress, type Address, type EIP1193Provider } from "viem";
 import { ADD_CHAIN_PARAMS, CHAIN_ID, CHAIN_ID_HEX } from "@/lib/config";
@@ -51,6 +55,27 @@ export function useWallet() {
 
   const guard = useRef(new SessionGuard());
   const providerRef = useRef<EIP1193Provider | null>(null);
+  /** Moves on provider change, chainChanged and disconnect. An eth_chainId read applies only if it did not move. */
+  const chainEpoch = useRef(0);
+  const chainKnown = useRef(false);
+
+  const setChain = useCallback((c: number | null) => {
+    chainKnown.current = c !== null && Number.isFinite(c);
+    setChainId(chainKnown.current ? c : null);
+  }, []);
+
+  /** Reads eth_chainId from `p`; dropped if the provider changed, the chain changed or it disconnected meanwhile. */
+  const readChain = useCallback(
+    (p: EIP1193Provider) => {
+      const epoch = chainEpoch.current;
+      p.request({ method: "eth_chainId" })
+        .then((c) => {
+          if (chainEpoch.current === epoch && providerRef.current === p) setChain(Number(c));
+        })
+        .catch(() => {});
+    },
+    [setChain],
+  );
 
   /** Switch to `next`. A different account (or none) starts a new session and clears everything bound to the old one. */
   const applyAccount = useCallback((next: Address | null) => {
@@ -100,29 +125,38 @@ export function useWallet() {
   useEffect(() => {
     const p = provider;
     if (!p) return;
+    chainEpoch.current++; // new provider: any chain read of the old one is stale
     const t0 = guard.current.current();
     p.request({ method: "eth_accounts" })
       .then((a) => {
         if (guard.current.isCurrent(t0)) applyAccount(firstAccount(a));
       })
       .catch(() => {});
-    p.request({ method: "eth_chainId" })
-      .then((c) => {
-        if (guard.current.isCurrent(t0)) setChainId(Number(c));
-      })
-      .catch(() => {});
-    const onAccounts = (a: unknown) => applyAccount(firstAccount(a));
-    const onChain = (c: unknown) => setChainId(Number(c as string));
-    const onDisconnect = () => applyAccount(null);
+    readChain(p);
+    const onAccounts = (a: unknown) => {
+      applyAccount(firstAccount(a));
+      // The chain is NOT reset on an account change. Only if it is still unknown (e.g. after a disconnect) read it.
+      if (!chainKnown.current) readChain(p);
+    };
+    const onChain = (c: unknown) => {
+      chainEpoch.current++;
+      setChain(Number(c as string));
+    };
+    const onDisconnect = () => {
+      chainEpoch.current++;
+      setChain(null);
+      applyAccount(null);
+    };
     p.on?.("accountsChanged", onAccounts as never);
     p.on?.("chainChanged", onChain as never);
     p.on?.("disconnect", onDisconnect as never);
     return () => {
+      chainEpoch.current++;
       p.removeListener?.("accountsChanged", onAccounts as never);
       p.removeListener?.("chainChanged", onChain as never);
       p.removeListener?.("disconnect", onDisconnect as never);
     };
-  }, [provider, applyAccount]);
+  }, [provider, applyAccount, readChain]);
 
   // ---------------------------------------------------------------- balance + hasEverJoined (session-bound)
   const refreshAccount = useCallback(async () => {
@@ -161,6 +195,7 @@ export function useWallet() {
     }
     if (!providerRef.current) {
       providerRef.current = eth;
+      chainEpoch.current++;
       setProvider(eth);
     }
     setHasWallet(true);
@@ -170,15 +205,13 @@ export function useWallet() {
       const a = (await eth.request({ method: "eth_requestAccounts" })) as string[];
       if (!guard.current.isCurrent(t0)) return; // accountsChanged already moved us on
       applyAccount(firstAccount(a));
-      const t1 = guard.current.current();
-      const c = await eth.request({ method: "eth_chainId" });
-      if (guard.current.isCurrent(t1)) setChainId(Number(c));
+      readChain(eth); // provider-guarded, not session-guarded
     } catch (e) {
       if (guard.current.isCurrent(t0)) setError({ kind: classifyError(e, "connect"), phase: "connect", detail: errorDetail(e) });
     } finally {
       setConnecting(false);
     }
-  }, [applyAccount]);
+  }, [applyAccount, readChain]);
 
   const switchChain = useCallback(async () => {
     const eth = providerRef.current ?? window.ethereum;

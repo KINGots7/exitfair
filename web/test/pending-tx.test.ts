@@ -114,11 +114,22 @@ describe("decidePending (lock release rules)", () => {
     expect(decidePending({ receipt: ok, txNonce: null, accountNonce: null })).toBe("joined");
     expect(decidePending({ receipt: bad, txNonce: 5, accountNonce: 9 })).toBe("reverted");
   });
-  it("dropped only when the tx nonce is known and the mined nonce moved past it", () => {
-    expect(decidePending({ receipt: null, txNonce: 5, accountNonce: 6 })).toBe("dropped");
+  it("nonce moved past only when the tx nonce is known and the mined nonce moved past it", () => {
+    expect(decidePending({ receipt: null, txNonce: 5, accountNonce: 6 })).toBe("nonce-passed");
     expect(decidePending({ receipt: null, txNonce: 5, accountNonce: 5 })).toBe("pending");
     expect(decidePending({ receipt: null, txNonce: null, accountNonce: 99 })).toBe("pending");
     expect(decidePending({ receipt: null, txNonce: 5, accountNonce: null })).toBe("pending");
+    // hasEverJoined alone never resolves a tx whose nonce has not been passed
+    expect(decidePending({ receipt: null, txNonce: 5, accountNonce: 5, joinedOnChain: true })).toBe("pending");
+    expect(decidePending({ receipt: null, txNonce: null, accountNonce: 9, joinedOnChain: false })).toBe("pending");
+  });
+  it("nonce moved past + no receipt: hasEverJoined decides (true = replaced-joined, false = dropped, unknown = stay locked)", () => {
+    expect(decidePending({ receipt: null, txNonce: 5, accountNonce: 6, joinedOnChain: true })).toBe("replaced-joined");
+    expect(decidePending({ receipt: null, txNonce: 5, accountNonce: 6, joinedOnChain: false })).toBe("dropped");
+    expect(decidePending({ receipt: null, txNonce: 5, accountNonce: 6, joinedOnChain: null })).toBe("nonce-passed");
+    expect(decidePending({ receipt: null, txNonce: 5, accountNonce: 6, joinedOnChain: undefined })).toBe("nonce-passed");
+    // a receipt always wins over hasEverJoined
+    expect(decidePending({ receipt: bad, txNonce: 5, accountNonce: 6, joinedOnChain: true })).toBe("reverted");
   });
   it("defaults are sensible for production", () => {
     expect(DEFAULT_RECEIPT_POLL_MS).toBeGreaterThanOrEqual(2_000);
@@ -126,7 +137,7 @@ describe("decidePending (lock release rules)", () => {
   });
 });
 
-type Step = { receipt?: ReceiptLite | null | "throw"; tx?: number | null; mined?: number };
+type Step = { receipt?: ReceiptLite | null | "throw"; tx?: number | null; mined?: number; joined?: boolean | "throw" };
 
 /** Fake RPC driven by a script of poll results; a virtual clock advances one pollMs per sleep. */
 function fakeDeps(steps: Step[]) {
@@ -148,6 +159,12 @@ function fakeDeps(steps: Step[]) {
     async getMinedNonce() {
       calls.push("nonce");
       return cur().mined ?? 0;
+    },
+    async getHasEverJoined() {
+      calls.push("joined");
+      const j = cur().joined;
+      if (j === "throw") throw new Error("HTTP 503 (hasEverJoined)");
+      return j ?? false;
     },
     now: () => clock,
     sleep: async (ms) => {
@@ -177,13 +194,70 @@ describe("watchPendingJoin", () => {
     expect(await watchPendingJoin(rec(), deps, { pollMs: 10, signal: signal() })).toEqual({ outcome: "reverted", receipt: bad });
   });
 
-  it("dropped: nonce learned, mined nonce passes it, receipt still missing after a re-check", async () => {
-    const { deps, calls } = fakeDeps([{ tx: 7, mined: 7 }, { tx: 7, mined: 8 }]);
+  it("dropped: nonce learned, mined nonce passes it, receipt still missing after a re-check, hasEverJoined false", async () => {
+    const { deps, calls } = fakeDeps([{ tx: 7, mined: 7 }, { tx: 7, mined: 8, joined: false }]);
     const nonces: number[] = [];
     const r = await watchPendingJoin(rec(), deps, { pollMs: 10, signal: signal() }, { onNonce: (n) => nonces.push(n) });
     expect(r).toEqual({ outcome: "dropped" });
     expect(nonces).toEqual([7]);
-    expect(calls.slice(-2)).toEqual(["nonce", "receipt"]); // receipt re-checked after the nonce read
+    expect(calls.slice(-3)).toEqual(["nonce", "receipt", "joined"]); // receipt re-checked, then hasEverJoined read
+  });
+
+  it("sped up: nonce passed, no receipt for our hash, hasEverJoined true -> replaced-joined", async () => {
+    const { deps, calls } = fakeDeps([{ tx: 7, mined: 7 }, { tx: null, mined: 8, joined: true }]);
+    const r = await watchPendingJoin(rec(), deps, { pollMs: 10, signal: signal() });
+    expect(r).toEqual({ outcome: "replaced-joined" });
+    expect(calls.slice(-3)).toEqual(["nonce", "receipt", "joined"]);
+  });
+
+  it("hasEverJoined is never read while the nonce has not moved past our tx", async () => {
+    const ac = new AbortController();
+    let polls = 0;
+    const calls: string[] = [];
+    const deps: WatchDeps = {
+      getReceipt: async () => null,
+      getTxNonce: async () => 7,
+      getMinedNonce: async () => 7,
+      getHasEverJoined: async () => (calls.push("joined"), true),
+      sleep: async () => {
+        if (++polls === 10) ac.abort();
+      },
+    };
+    expect(await watchPendingJoin(rec(), deps, { pollMs: 1, signal: ac.signal })).toEqual({ outcome: "aborted" });
+    expect(calls).toEqual([]);
+  });
+
+  it("failed hasEverJoined read: stays locked (rpc error, keeps polling), then resolves once the read works", async () => {
+    const { deps, calls } = fakeDeps([
+      { tx: 7, mined: 8, joined: "throw" },
+      { tx: 7, mined: 8, joined: "throw" },
+      { tx: 7, mined: 8, joined: true },
+    ]);
+    const errs: unknown[] = [];
+    const r = await watchPendingJoin(rec(), deps, { pollMs: 10, signal: signal() }, { onRpcError: (e) => errs.push(e) });
+    expect(errs).toHaveLength(2);
+    expect(String(errs[0])).toMatch(/hasEverJoined/);
+    expect(r).toEqual({ outcome: "replaced-joined" });
+    expect(calls.filter((c) => c === "joined")).toHaveLength(3);
+  });
+
+  it("failed hasEverJoined read forever: never resolves on its own (aborted only by the caller)", async () => {
+    const ac = new AbortController();
+    let polls = 0;
+    let rpcErrors = 0;
+    const deps: WatchDeps = {
+      getReceipt: async () => null,
+      getTxNonce: async () => 7,
+      getMinedNonce: async () => 9,
+      getHasEverJoined: async () => {
+        throw new Error("HTTP 503");
+      },
+      sleep: async () => {
+        if (++polls === 15) ac.abort();
+      },
+    };
+    expect(await watchPendingJoin(rec(), deps, { pollMs: 1, signal: ac.signal }, { onRpcError: () => rpcErrors++ })).toEqual({ outcome: "aborted" });
+    expect(rpcErrors).toBe(15);
   });
 
   it("never claims dropped while the tx nonce is unknown", async () => {
@@ -193,6 +267,7 @@ describe("watchPendingJoin", () => {
       getReceipt: async () => null,
       getTxNonce: async () => null,
       getMinedNonce: async () => 1_000,
+      getHasEverJoined: async () => false,
       sleep: async () => {
         if (++polls === 20) ac.abort();
       },
@@ -202,7 +277,7 @@ describe("watchPendingJoin", () => {
   });
 
   it("a restored record (nonce already known, sentAt long ago) times out at once and can still be dropped", async () => {
-    const { deps, calls } = fakeDeps([{ mined: 4 }, { mined: 5 }]);
+    const { deps, calls } = fakeDeps([{ mined: 4 }, { mined: 5, joined: false }]);
     let timeouts = 0;
     const r = await watchPendingJoin(rec({ nonce: 4, sentAt: -1_000_000 }), deps, { pollMs: 10, timeoutMs: 1_000, signal: signal() }, { onTimeout: () => timeouts++ });
     expect(r).toEqual({ outcome: "dropped" });

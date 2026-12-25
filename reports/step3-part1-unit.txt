@@ -1,51 +1,11 @@
-# Step 3 Part 1 – unit checks (2026-12-25T21:34:01Z), branch step3-ui @ edb0b01 + uncommitted working tree
+# Step 3 Part 1 – unit checks (2026-12-25T21:59:03Z), branch step3-ui @ d6b9917 + uncommitted working tree (BUG 1 provider-scoped chainId, BUG 2 replaced-tx hasEverJoined check)
 
 $ npx tsc --noEmit
 exit code: 0
 
-$ npm test
-
-> exitfair-web@0.4.0-part1 test
-> vitest run
-
-
- RUN  v5.1.2 /workspace/exitfair/web
-
-
- Test Files  5 passed (5)
-      Tests  56 passed (56)
-   Start at  22:34:05
-   Duration  384ms (import 71%, tests 16%, transform 8%, worker 5%)
-
-exit code: 0
-
 $ npm run build
-
-> exitfair-web@0.4.0-part1 prebuild
-> npm run copy-worker
-
-
-> exitfair-web@0.4.0-part1 copy-worker
-> node scripts/copy-worker.mjs
-
-copied @zama-fhe/sdk@3.10.0 encrypt.worker.js -> public/zama/
-
-> exitfair-web@0.4.0-part1 build
-> next build
-
-▲ Next.js 16.5.3 (Turbopack)
-✓ Running next.config.ts took 29ms
-
-  Creating an optimized production build ...
-✓ Compiled successfully in 476ms
-  Running TypeScript ...
-  Finished TypeScript in 2.6s ...
-  Collecting page data using 5 workers ...
-  Generating static pages using 5 workers (0/4) ...
-  Generating static pages using 5 workers (1/4) 
-  Generating static pages using 5 workers (2/4) 
   Generating static pages using 5 workers (3/4) 
-✓ Generating static pages using 5 workers (4/4) in 177ms
+✓ Generating static pages using 5 workers (4/4) in 172ms
   Finalizing page optimization ...
 
 Route (app)
@@ -58,4 +18,79 @@ Route (app)
 
 exit code: 0
 
-test-hook code in normal build (.next/static files containing __EXITFAIR_E2E__): 0
+$ npm test -- --reporter=verbose
+
+> exitfair-web@0.4.0-part1 test
+> vitest run --reporter=verbose
+
+
+ RUN  v5.1.2 /workspace/exitfair/web
+
+ ✓ test/session.test.ts > SessionGuard > a token stays current until the account changes 2ms
+ ✓ test/session.test.ts > SessionGuard > A -> B -> A does not revive a token from the first A session 0ms
+ ✓ test/session.test.ts > SessionGuard > disconnect (null account) invalidates tokens and ids only increase 1ms
+ ✓ test/session.test.ts > SessionGuard > a forged token with the right account but an old id is rejected 0ms
+ ✓ test/errors.test.ts > errorView > a sent but unconfirmed join: BscScan link, never 'nothing was changed' 3ms
+ ✓ test/errors.test.ts > errorView > phone without a wallet: Open in MetaMask deep link next to Copy link 0ms
+ ✓ test/errors.test.ts > errorView > gives every kind a title, a body and one action 1ms
+ ✓ test/errors.test.ts > errorView > no wallet: desktop reload vs phone wallet browser 0ms
+ ✓ test/errors.test.ts > errorView > wrong network offers a switch to chain 97 0ms
+ ✓ test/errors.test.ts > errorView > not on the list: demo spot request, public data warning, honest next-build label 0ms
+ ✓ test/errors.test.ts > errorView > already joined opens the capsule 0ms
+ ✓ test/errors.test.ts > errorView > refusals are worded per step 0ms
+ ✓ test/errors.test.ts > errorView > other kinds 0ms
+ ✓ test/errors.test.ts > classifyError > user rejection (EIP-1193 4001, viem, SDK) 1ms
+ ✓ test/errors.test.ts > classifyError > contract reverts by custom error name (viem ContractFunctionRevertedError shape) 1ms
+ ✓ test/errors.test.ts > classifyError > reverted receipt and unconfirmed receipt 0ms
+ ✓ test/errors.test.ts > classifyError > no gas and wrong chain 0ms
+ ✓ test/errors.test.ts > classifyError > relayer slow / down during encrypt and decrypt 0ms
+ ✓ test/errors.test.ts > classifyError > public RPC down 0ms
+ ✓ test/errors.test.ts > classifyError > unknown stays unknown 1ms
+ ✓ test/pending-tx.test.ts > pending join storage > key is (contract, roundId, wallet) lower-cased 2ms
+ ✓ test/pending-tx.test.ts > pending join storage > save -> load -> find round-trips, and is per wallet 1ms
+ ✓ test/pending-tx.test.ts > pending join storage > find returns the newest pending record across rounds 0ms
+ ✓ test/pending-tx.test.ts > pending join storage > garbage or tampered records are ignored 0ms
+ ✓ test/pending-tx.test.ts > pending join storage > clear removes only the same hash (an old watcher can't wipe a newer send) 0ms
+ ✓ test/pending-tx.test.ts > pending join storage > never throws when storage is unavailable or broken 1ms
+ ✓ test/pending-tx.test.ts > decidePending (lock release rules) > status 1 -> joined, status 0 -> reverted 0ms
+ ✓ test/pending-tx.test.ts > decidePending (lock release rules) > nonce moved past only when the tx nonce is known and the mined nonce moved past it 0ms
+ ✓ test/pending-tx.test.ts > decidePending (lock release rules) > nonce moved past + no receipt: hasEverJoined decides (true = replaced-joined, false = dropped, unknown = stay locked) 0ms
+ ✓ test/pending-tx.test.ts > decidePending (lock release rules) > defaults are sensible for production 0ms
+ ✓ test/pending-tx.test.ts > watchPendingJoin > keeps polling through RPC errors and the timeout, then reports joined 1ms
+ ✓ test/pending-tx.test.ts > watchPendingJoin > reverted receipt releases the lock as reverted 0ms
+ ✓ test/pending-tx.test.ts > watchPendingJoin > dropped: nonce learned, mined nonce passes it, receipt still missing after a re-check, hasEverJoined false 0ms
+ ✓ test/pending-tx.test.ts > watchPendingJoin > sped up: nonce passed, no receipt for our hash, hasEverJoined true -> replaced-joined 0ms
+ ✓ test/pending-tx.test.ts > watchPendingJoin > hasEverJoined is never read while the nonce has not moved past our tx 0ms
+ ✓ test/pending-tx.test.ts > watchPendingJoin > failed hasEverJoined read: stays locked (rpc error, keeps polling), then resolves once the read works 1ms
+ ✓ test/pending-tx.test.ts > watchPendingJoin > failed hasEverJoined read forever: never resolves on its own (aborted only by the caller) 1ms
+ ✓ test/pending-tx.test.ts > watchPendingJoin > never claims dropped while the tx nonce is unknown 0ms
+ ✓ test/pending-tx.test.ts > watchPendingJoin > a restored record (nonce already known, sentAt long ago) times out at once and can still be dropped 1ms
+ ✓ test/pending-tx.test.ts > watchPendingJoin > abort stops the loop without an outcome 0ms
+ ✓ test/format.test.ts > price labels > maps bucket 1..8 to 5..40 cents 2ms
+ ✓ test/format.test.ts > price labels > treats 0, 255 and out-of-range buckets as never exit 1ms
+ ✓ test/format.test.ts > price labels > offers the 8 buckets plus never exit (0) last 0ms
+ ✓ test/format.test.ts > price labels > round price text 0ms
+ ✓ test/format.test.ts > price labels > never uses the words cleared or sold 1ms
+ ✓ test/format.test.ts > round state labels > maps the RoundState enum to words 0ms
+ ✓ test/format.test.ts > round state labels > knows when the round price is public 0ms
+ ✓ test/format.test.ts > claim and payout maths > formats claims in $0.0001 units 13ms
+ ✓ test/format.test.ts > claim and payout maths > formats cUSDC base units (6 decimals) 0ms
+ ✓ test/format.test.ts > claim and payout maths > payout = claimUnits * cents, as ExitFair._settleOne 0ms
+ ✓ test/format.test.ts > claim and payout maths > minimum payout sentence 0ms
+ ✓ test/format.test.ts > claim and payout maths > decrypted values 0ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > is the Round 3 list with 6 leaves 2ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > rebuilds the known on-chain Round 3 root 5ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > gives every listed wallet a proof that verifies against the root 4ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > finds fay with claim 15,000,000 regardless of address case 1ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > rejects a wrong claim size for a listed wallet 1ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > rejects another wallet's proof 1ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > reports an unlisted wallet as absent 1ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > reports an empty list as no-list 0ms
+ ✓ test/merkle.test.ts > Round 3 Merkle list > single-leaf tree: root is the leaf and the proof is empty 1ms
+
+ Test Files  5 passed (5)
+      Tests  61 passed (61)
+   Start at  22:59:11
+   Duration  328ms (import 66%, tests 19%, transform 9%, worker 5%)
+
+exit code: 0

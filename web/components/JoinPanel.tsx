@@ -401,6 +401,15 @@ export default function JoinPanel() {
                       Joined in block {f.joinRes.block?.toString()}. {txLink}
                     </div>
                   </>
+                ) : f.joinRes?.status === "replaced" ? (
+                  <>
+                    <h2>You&apos;re in Round {roundId}</h2>
+                    <p>You don&apos;t need to come back for later rounds. Any payout is sent to your wallet.</p>
+                    <p>Open your capsule whenever you like. Your wallet signs a message to prove it&apos;s yours.</p>
+                    <div className="st" data-testid="join-status" data-state="replaced">
+                      Joined (your wallet replaced the original transaction). The contract confirms this wallet has joined.
+                    </div>
+                  </>
                 ) : (
                   <>
                     <h2 data-testid="already-joined">This wallet has already joined</h2>

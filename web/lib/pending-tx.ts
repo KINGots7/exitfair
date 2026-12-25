@@ -5,8 +5,11 @@
 // locked - across reloads and wallet switches. The lock is released ONLY when:
 //   - the receipt has status 1  -> joined
 //   - the receipt has status 0  -> reverted (the user may try again)
-//   - the tx is confirmed dropped/replaced: the account's mined nonce moved past this tx's nonce and there is
-//     still no receipt for this hash.
+//   - the account's mined nonce moved past this tx's nonce, there is still no receipt for this hash, AND the
+//     contract's hasEverJoined(wallet) was read successfully:
+//       true  -> joined through a replacement tx (e.g. the wallet's "Speed up"): "replaced-joined"
+//       false -> replaced or dropped, not joined (the user may try again): "dropped"
+//     If that read fails the lock stays and polling continues.
 // RPC errors and timeouts never release it: they only switch the UI to "Transaction sent, not confirmed yet".
 // Pure (storage and RPC are injected): unit-tested in test/pending-tx.test.ts.
 import type { Hex } from "viem";
@@ -122,17 +125,31 @@ export function browserStorage(): KV | null {
 
 export type ReceiptLite = { status: "success" | "reverted"; blockNumber: bigint; gasUsed: bigint };
 
-export type PendingOutcome = "joined" | "reverted" | "dropped" | "pending";
+export type PendingOutcome = "joined" | "reverted" | "replaced-joined" | "dropped" | "nonce-passed" | "pending";
 
 /**
  * One poll's verdict. `accountNonce` is the sender's MINED transaction count (blockTag "latest").
- * Dropped/replaced is only claimed when the tx nonce is known AND the mined count moved past it AND there is no
- * receipt for our hash.
+ * `joinedOnChain` is hasEverJoined(wallet) read AFTER the nonce moved: true / false, or null/undefined when it was
+ * not read (yet) or the read failed.
+ *   - receipt                                   -> joined / reverted
+ *   - nonce unknown, or not moved past our tx   -> pending
+ *   - nonce moved past, no receipt:
+ *       joinedOnChain true                      -> replaced-joined (a replacement tx joined, e.g. "Speed up")
+ *       joinedOnChain false                     -> dropped (replaced or dropped; not joined)
+ *       joinedOnChain unknown                   -> nonce-passed (read hasEverJoined next; the lock stays)
  */
-export function decidePending(c: { receipt: ReceiptLite | null; txNonce: number | null | undefined; accountNonce: number | null | undefined }): PendingOutcome {
+export function decidePending(c: {
+  receipt: ReceiptLite | null;
+  txNonce: number | null | undefined;
+  accountNonce: number | null | undefined;
+  joinedOnChain?: boolean | null;
+}): PendingOutcome {
   if (c.receipt) return c.receipt.status === "success" ? "joined" : "reverted";
   if (c.txNonce === null || c.txNonce === undefined || c.accountNonce === null || c.accountNonce === undefined) return "pending";
-  return c.accountNonce > c.txNonce ? "dropped" : "pending";
+  if (c.accountNonce <= c.txNonce) return "pending";
+  if (c.joinedOnChain === true) return "replaced-joined";
+  if (c.joinedOnChain === false) return "dropped";
+  return "nonce-passed";
 }
 
 export type WatchDeps = {
@@ -142,6 +159,8 @@ export type WatchDeps = {
   getTxNonce(hash: Hex): Promise<number | null>;
   /** Mined transaction count of the sender. Throws on RPC failure. */
   getMinedNonce(wallet: string): Promise<number>;
+  /** ExitFair.hasEverJoined(wallet). Throws on RPC failure (the lock then stays). */
+  getHasEverJoined(wallet: string): Promise<boolean>;
   now?: () => number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 };
@@ -155,7 +174,7 @@ export type WatchEvents = {
   onNonce?: (nonce: number) => void;
 };
 
-export type WatchResult = { outcome: "joined" | "reverted" | "dropped"; receipt?: ReceiptLite } | { outcome: "aborted" };
+export type WatchResult = { outcome: "joined" | "reverted" | "replaced-joined" | "dropped"; receipt?: ReceiptLite } | { outcome: "aborted" };
 
 const defaultSleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -169,7 +188,7 @@ const defaultSleep = (ms: number, signal: AbortSignal) =>
     signal.addEventListener("abort", done);
   });
 
-/** Polls until the pending join resolves (joined / reverted / dropped) or the signal aborts. Never gives up on its own. */
+/** Polls until the pending join resolves (joined / reverted / replaced-joined / dropped) or the signal aborts. Never gives up on its own. */
 export async function watchPendingJoin(
   rec: PendingJoin,
   deps: WatchDeps,
@@ -200,17 +219,21 @@ export async function watchPendingJoin(
         if (txNonce !== null) {
           const mined = await deps.getMinedNonce(rec.wallet);
           if (opts.signal.aborted) break;
-          if (decidePending({ receipt: null, txNonce, accountNonce: mined }) === "dropped") {
+          if (decidePending({ receipt: null, txNonce, accountNonce: mined }) === "nonce-passed") {
             // Re-check the receipt AFTER reading the nonce: if our tx was the one mined, its receipt exists now.
             const again = await deps.getReceipt(rec.hash);
             if (opts.signal.aborted) break;
-            verdict = decidePending({ receipt: again, txNonce, accountNonce: mined });
-            if (again) return { outcome: verdict as "joined" | "reverted", receipt: again };
+            if (again) return { outcome: decidePending({ receipt: again, txNonce, accountNonce: mined }) as "joined" | "reverted", receipt: again };
+            // Another tx took our nonce. Did it join (wallet "Speed up") or not (cancel / drop)? Ask the contract.
+            // A failed read throws into the catch below: the lock stays and we poll again.
+            const joinedOnChain = await deps.getHasEverJoined(rec.wallet);
+            if (opts.signal.aborted) break;
+            verdict = decidePending({ receipt: null, txNonce, accountNonce: mined, joinedOnChain });
           }
         }
       }
       if (verdict === "joined" || verdict === "reverted") return { outcome: verdict, receipt: receipt! };
-      if (verdict === "dropped") return { outcome: "dropped" };
+      if (verdict === "replaced-joined" || verdict === "dropped") return { outcome: verdict };
     } catch (e) {
       if (opts.signal.aborted) break;
       ev.onRpcError?.(e);

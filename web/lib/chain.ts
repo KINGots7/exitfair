@@ -131,5 +131,8 @@ export function pendingWatchDeps(eth: EIP1193Provider | null): WatchDeps {
     async getMinedNonce(wallet) {
       return publicClient.getTransactionCount({ address: wallet as Address, blockTag: "latest" });
     },
+    async getHasEverJoined(wallet) {
+      return publicClient.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "hasEverJoined", args: [wallet as Address] });
+    },
   };
 }

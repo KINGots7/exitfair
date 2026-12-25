@@ -212,8 +212,8 @@ export function errorView(kind: ErrorKind, ctx: ErrorContext = {}): ErrorView {
     case "tx-dropped":
       return {
         ...base,
-        title: "Your join transaction was dropped",
-        body: "Your wallet replaced or dropped it, so it never reached the chain and you have not joined. You can join again.",
+        title: "Your join transaction was replaced or dropped",
+        body: "Your wallet replaced or dropped it, and the contract shows this wallet has not joined. You can join again.",
         action: "retry",
         actionLabel: "Join again",
       };

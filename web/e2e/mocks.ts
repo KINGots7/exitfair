@@ -41,6 +41,10 @@ export class MockChain {
   /** After the next eth_sendTransaction, every RPC call fails with a JSON-RPC error. */
   failAfterSend = false;
   failing = false;
+  /** hasEverJoined(...) eth_calls fail with a JSON-RPC error while true. */
+  failJoinedRead = false;
+  /** hasEverJoined eth_calls answered so far (successful or not). */
+  joinedReads = 0;
   external: string[] = [];
   methods: string[] = [];
 
@@ -65,11 +69,15 @@ export class MockChain {
     this.bump(t.from);
     if (status === "success") this.joined.add(t.from);
   }
-  /** Replace a pending tx: another tx with the same nonce is mined, ours never gets a receipt. */
-  replace(hash?: string) {
+  /**
+   * Replace a pending tx: another tx with the same nonce is mined, ours never gets a receipt.
+   * joined: true = the replacement was a sped-up join (hasEverJoined becomes true); false = a cancel / other tx.
+   */
+  replace(hash?: string, opts: { joined?: boolean } = {}) {
     const t = this.tx(hash);
     t.outcome = "dropped";
     this.bump(t.from);
+    if (opts.joined) this.joined.add(t.from);
   }
 
   private result(method: string, params: unknown[]): unknown {
@@ -174,6 +182,8 @@ export class MockChain {
           winnerHandle: ZERO32,
         });
       case "hasEverJoined":
+        this.joinedReads++;
+        if (this.failJoinedRead) throw new Error("mock RPC: hasEverJoined read failed");
         return enc(this.joined.has(who()));
       case "minBucketOf":
         return this.joined.has(who()) ? handlesOf(who()).minBucket : ZERO32;
@@ -229,6 +239,10 @@ export type WalletOpts = {
   decryptValues?: Record<string, string>;
   receiptPollMs?: number;
   receiptTimeoutMs?: number;
+  /** Hex chain id the wallet reports (default "0x61", BSC testnet). */
+  chainId?: string;
+  /** Delay (ms) before the wallet answers eth_accounts / eth_chainId (to force a reply order). */
+  delays?: { accounts?: number; chainId?: number };
 };
 
 /**
@@ -237,7 +251,8 @@ export type WalletOpts = {
  */
 export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
   await page.addInitScript(
-    ({ address, late, eip6963Only, decryptValues, rpc, receiptPollMs, receiptTimeoutMs }) => {
+    ({ address, late, eip6963Only, decryptValues, rpc, receiptPollMs, receiptTimeoutMs, chainId, delays }) => {
+      const delay = (ms: number | undefined) => (ms ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
       type Fn = (a: unknown) => void;
       const listeners: Record<string, Fn[]> = {};
       const gates: Record<string, { p: Promise<void>; r: () => void; waiting: number }> = {};
@@ -277,10 +292,14 @@ export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
               connected = true;
               sessionStorage.setItem("fw-connected", "1");
               return current ? [current] : [];
-            case "eth_accounts":
-              return connected && current ? [current] : [];
+            case "eth_accounts": {
+              const out = connected && current ? [current] : [];
+              await delay(delays.accounts);
+              return out;
+            }
             case "eth_chainId":
-              return "0x61";
+              await delay(delays.chainId);
+              return chainId;
             case "eth_sendTransaction": {
               const from = String((params?.[0] as { from?: string })?.from ?? "").toLowerCase();
               await pass("send");
@@ -366,6 +385,8 @@ export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
       rpc: RPC,
       receiptPollMs: opts.receiptPollMs ?? 250,
       receiptTimeoutMs: opts.receiptTimeoutMs ?? 30_000,
+      chainId: opts.chainId ?? "0x61",
+      delays: opts.delays ?? {},
     },
   );
 }

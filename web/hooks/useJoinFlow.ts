@@ -24,7 +24,11 @@ export type Eligibility =
   | { kind: "listed"; claim: bigint; proof: Hex[] };
 
 export type Encrypted = { handle: Hex; inputProof: Hex; bucket: number; account: Address; ms: number };
-export type JoinResult = { hash: Hex; status: "pending" | "success" | "reverted"; gasUsed?: bigint; block?: bigint };
+/**
+ * "replaced": our hash never got a receipt, the wallet nonce moved past it and hasEverJoined(wallet) is true, so a
+ * replacement tx (the wallet's "Speed up") joined. `hash` is the ORIGINAL hash (the replacement's is unknown).
+ */
+export type JoinResult = { hash: Hex; status: "pending" | "success" | "reverted" | "replaced"; gasUsed?: bigint; block?: bigint };
 export type Decrypted = { minBucket: bigint | null; remainingClaim: bigint | null; lastPayout: bigint | null };
 
 /**
@@ -32,7 +36,8 @@ export type Decrypted = { minBucket: bigint | null; remainingClaim: bigint | nul
  * empty    - nothing chosen yet (lid closed, no coin)
  * choosing - a price is picked locally, not yet encrypted (lid open, coin shows the pick; still only in this tab)
  * sealed   - browser encryption finished for this wallet + price (lid closes)
- * joined   - hasEverJoined on chain, or our join receipt confirmed (band pulse fires once on receipt).
+ * joined   - hasEverJoined on chain, or our join receipt confirmed (band pulse fires once on receipt), or a
+ *            replacement of our join tx joined (nonce moved past it + hasEverJoined read true).
  *            A sent-but-unconfirmed join does NOT count: the capsule keeps its last true state until the receipt.
  * open     - EIP-712 user decryption succeeded (lid opens, coin shows the decrypted minimum)
  */
@@ -134,7 +139,7 @@ export function useJoinFlow() {
     return { kind: "listed", claim: r.claim, proof: r.proof };
   }, [account, round]);
 
-  const hasJoined = joined === true || joinRes?.status === "success";
+  const hasJoined = joined === true || joinRes?.status === "success" || joinRes?.status === "replaced";
   const deadlinePassed = round ? now >= Number(round.deadline) : false;
 
   /** Standing problems that block the next step (shown when there is no action error). */
@@ -263,12 +268,16 @@ export function useJoinFlow() {
         setJoinRes({ hash: rec.hash, status: "success", gasUsed: r.receipt?.gasUsed, block: r.receipt?.blockNumber });
         setPulse((n) => n + 1); // white band pulse: driven by the confirmed receipt only
         reloadRound();
+      } else if (r.outcome === "replaced-joined") {
+        // No receipt for our hash, but the contract says this wallet joined: a replacement tx did it.
+        setJoinRes({ hash: rec.hash, status: "replaced" });
+        reloadRound();
       } else if (r.outcome === "reverted") {
         setJoinRes({ hash: rec.hash, status: "reverted", block: r.receipt?.blockNumber });
         setError({ kind: "tx-failed", phase: "join", detail: `join reverted in block ${r.receipt?.blockNumber}` });
       } else {
         setJoinRes(null);
-        setError({ kind: "tx-dropped", phase: "join", detail: `no receipt for ${rec.hash}; the account nonce moved past it` });
+        setError({ kind: "tx-dropped", phase: "join", detail: `no receipt for ${rec.hash}; the account nonce moved past it and hasEverJoined is false` });
       }
       wallet.refreshAccount();
     });
