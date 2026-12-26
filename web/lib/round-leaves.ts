@@ -44,6 +44,11 @@ const LIST_ROUND_3: ReadonlyArray<ListLeaf> = ROUND_LEAVES.slice(0, 6);
  * Root (same tree code, same leaf order): 0xb1a748fcc4192b71ee4089bffa12d42ae0365c493d9510b4d7ad16d7b3aa6928
  */
 const LIST_ROUND_5: ReadonlyArray<ListLeaf> = [...ROUND_LEAVES, { address: "0xFc9a6beaB775d1FBA9b6966F9346162ea2C2FbeE", claim: 15000000n }];
+/**
+ * Round 6 (prepared; NOT opened on chain yet): the same 8 people as Round 5, same order, same claims.
+ * Root (same as Round 5): 0xb1a748fcc4192b71ee4089bffa12d42ae0365c493d9510b4d7ad16d7b3aa6928
+ */
+const LIST_ROUND_6: ReadonlyArray<ListLeaf> = [...LIST_ROUND_5];
 
 export const ROUND_LISTS: Readonly<Record<string, ReadonlyArray<ListLeaf>>> = {
   "1": LIST_ROUNDS_1_2,
@@ -51,6 +56,7 @@ export const ROUND_LISTS: Readonly<Record<string, ReadonlyArray<ListLeaf>>> = {
   "3": LIST_ROUND_3,
   [ROUND_LEAVES_ROUND_ID.toString()]: ROUND_LEAVES,
   "5": LIST_ROUND_5,
+  "6": LIST_ROUND_6,
 };
 
 /**

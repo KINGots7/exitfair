@@ -15,12 +15,13 @@ import { errorDetail } from "@/lib/errors";
 import { publicDecryptWinner } from "@/lib/fhe";
 import { pendingWatchDeps } from "@/lib/chain";
 import { createLatestLoader, type LatestLoader, type LoadState } from "@/lib/latest-loader";
-import { browserStorage, clearFundPending, loadFundPending, saveFundPending, watchPendingTx, type PendingFund } from "@/lib/pending-tx";
+import { browserStorage, clearFundPending, fundPendingKey, loadFundPending, saveFundPending, watchPendingTx, type PendingFund } from "@/lib/pending-tx";
 import { ROUND_LISTS } from "@/lib/round-leaves";
 import { listRoot } from "@/lib/round-lists";
 import {
   carryOver,
   localTimeText,
+  MAX_DEADLINE_LEAD_SEC,
   MIN_DEADLINE_LEAD_SEC,
   MINT_AMOUNT,
   nextStep,
@@ -43,10 +44,13 @@ import { classifyFundError, FundFlowError, type FundErrorKind } from "@/lib/fund
 import type { Wallet } from "./useWallet";
 
 export const FUND_REFRESH_MS = 15_000;
+/** Shown when the step has happened on chain (by anyone, also a sped-up copy of our own transaction). */
+export const STEP_DONE_TEXT = "This step is already done. The screen shows the next step.";
 const DRAFT_KEY = `exitfair:fund-draft:${EXITFAIR_ADDRESS.toLowerCase()}`;
 
 export type FundStage = "list" | "settings" | "review";
-export type FundError = { kind: FundErrorKind; detail?: string; txHash?: Hex };
+/** `action`: the action that failed, so "Ask me again" / "Try again" asks for the same action again. */
+export type FundError = { kind: FundErrorKind; detail?: string; txHash?: Hex; action?: FundAction };
 /** Neutral notes (never an error): someone else did the step, a tx confirmed, the round was cancelled. */
 export type FundNotice = { kind: "moved" | "confirmed"; text: string };
 export type Sending = { action: FundAction; phase: "checking" | "decrypting" | "simulating" | "wallet" };
@@ -263,6 +267,32 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
   useEffect(() => {
     setPending(loadFundPending(browserStorage(), EXITFAIR_ADDRESS));
   }, []);
+  /**
+   * The lock is browser-wide (localStorage): a fund tx sent from another tab is picked up here and shown as pending
+   * (its hash, its receipt, then the next step). Returns true when there is a pending tx (ours or adopted).
+   */
+  const adoptPending = useCallback((): boolean => {
+    if (pendingRef.current) return true;
+    const rec = loadFundPending(browserStorage(), EXITFAIR_ADDRESS);
+    if (!rec) return false;
+    setPendingNote(null);
+    setPending(rec);
+    return true;
+  }, []);
+  useEffect(() => {
+    const key = fundPendingKey(EXITFAIR_ADDRESS);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === key) adoptPending();
+    };
+    window.addEventListener("storage", onStorage);
+    // Also on the screen's refresh (a storage event can be missed, e.g. while the tab was frozen).
+    const t = active ? setInterval(adoptPending, e2eHooks()?.fundRefreshMs ?? FUND_REFRESH_MS) : undefined;
+    if (active) adoptPending();
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      if (t) clearInterval(t);
+    };
+  }, [adoptPending, active]);
   const [sending, setSending] = useState<Sending | null>(null);
   const sendLock = useRef(false);
   const [lastTx, setLastTx] = useState<{ hash: Hex; action: FundAction } | null>(null);
@@ -313,7 +343,7 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
         setNotice({ kind: "confirmed", text: `${ACTION_WORDS[rec.action as FundAction]} confirmed.` });
         if (rec.action === "open") resetForm();
       } else if (done) {
-        setNotice({ kind: "moved", text: "This step was already done by someone else. The screen shows the next step." });
+        setNotice({ kind: "moved", text: STEP_DONE_TEXT });
         if (rec.action === "open") resetForm();
       } else if (r.outcome === "reverted") {
         setError({ kind: "tx-failed", detail: `reverted in block ${r.receipt?.blockNumber}`, txHash: rec.hash });
@@ -333,12 +363,15 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
       const eth = wallet.getProvider();
       const t = wallet.token();
       if (!eth || !account) return;
-      if (sendLock.current || pendingRef.current || loadFundPending(browserStorage(), EXITFAIR_ADDRESS)) return; // locked: no double send
+      if (sendLock.current) return; // locked: no double send
+      if (adoptPending()) return; // a fund tx is pending (maybe sent from another tab): show it, never send a second one
       sendLock.current = true;
       const live = () => wallet.isLive(t);
       setError(null);
       setNotice(null);
       let phase: "send" | "publish" = "send";
+      /** True once the wallet was asked to sign: from then on a failure may still have sent the transaction. */
+      let asked = false;
       let fresh: FundView | null = null;
       let snap: Partial<PendingFund> = {};
       let hash: Hex;
@@ -351,7 +384,7 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
         const roundAction = action !== "approve" && action !== "mint";
         if (roundAction && STEP_ACTION[ns.key] !== action) {
           reloadView();
-          setNotice({ kind: "moved", text: "This step was already done by someone else. The screen shows the next step." });
+          setNotice({ kind: "moved", text: STEP_DONE_TEXT });
           return;
         }
         let call;
@@ -378,8 +411,12 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
           }
           if (publishCheck(ns.nextId, check.parsed.root).status !== "ok") return; // blocked in the UI too
           if (!validCap(cap ?? 0) || !budget.ok) return;
+          // Checked again with the time now: a draft can have become too soon (< 10 min) or too late (> 7 days).
           const dl = parseDeadline(deadlineInput, Date.now());
-          if (!dl.ok) throw new FundFlowError("deadline-too-soon");
+          if (!dl.ok) {
+            setError({ kind: dl.code === "too-late" ? "deadline-too-late" : "deadline-too-soon", detail: dl.text });
+            return;
+          }
           if (budget.value > 0n) {
             const w = await readFundWallet(account, fresh.usdc);
             if (!live()) return;
@@ -404,22 +441,25 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
         }
         // 2. Dry run + gas + tBNB check, then the wallet.
         hash = await sendFundTx(eth, account, call, (p) => {
+          if (p === "wallet") asked = true;
           if (live()) setSending({ action, phase: p });
         });
       } catch (e) {
         if (!live()) return;
-        const kind = classifyFundError(e, phase);
+        let kind = classifyFundError(e, phase);
+        // The wallet was asked and failed without a refusal: it may have sent the transaction anyway.
+        if (asked && kind !== "rejected" && kind !== "wrong-network") kind = "send-unknown";
         if (kind === "step-moved") {
           reloadView();
-          setNotice({ kind: "moved", text: "This step was already done by someone else. The screen shows the next step." });
+          setNotice({ kind: "moved", text: STEP_DONE_TEXT });
           return;
         }
         if (action === "approve" && kind === "unknown" && wf && wf.allowance > 0n) {
           // Some tokens refuse changing a non-zero allowance: the user can approve $0 first (never unlimited).
-          setError({ kind: "unknown", detail: `${errorDetail(e)} (this token may need the allowance set to $0 first)` });
+          setError({ kind: "unknown", detail: `${errorDetail(e)} (this token may need the allowance set to $0 first)`, action });
           return;
         }
-        setError({ kind, detail: errorDetail(e) });
+        setError({ kind, detail: errorDetail(e), action });
         return;
       } finally {
         sendLock.current = false;
@@ -440,7 +480,7 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
       setPendingNote(null);
       setPending(rec);
     },
-    [account, wallet, budget, check, cap, deadlineInput, wf, reloadView],
+    [account, wallet, budget, check, cap, deadlineInput, wf, reloadView, adoptPending],
   );
 
   // ------------------------------------------------------------------ standing blockers (no action error)
@@ -499,6 +539,8 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
     ack,
     setAck,
     minDeadlineSec: nowSec + MIN_DEADLINE_LEAD_SEC,
+    maxDeadlineSec: nowSec + MAX_DEADLINE_LEAD_SEC,
+    now,
     // tx
     run,
     sending,

@@ -7,7 +7,7 @@ import { formatEther } from "viem";
 import { EXPLORER, MIN_PARTICIPANTS } from "@/lib/config";
 import { formatClaim, formatUsdc, priceLabel, short } from "@/lib/format";
 import { liveStatus, countdown } from "@/lib/live-round";
-import { listFile, localTimeText, MINT_AMOUNT, REBUILD_BATCH, SETTLE_BATCH, type NextStep } from "@/lib/fund";
+import { durationText, listFile, localTimeText, MINT_AMOUNT, REBUILD_BATCH, SETTLE_BATCH, type NextStep } from "@/lib/fund";
 import { fundErrorView, type FundErrorView } from "@/lib/fund-errors";
 import { useFundFlow } from "@/hooks/useFundFlow";
 import type { Wallet } from "@/hooks/useWallet";
@@ -80,6 +80,11 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
         return;
       case "retry":
         f.clearError();
+        // Ask for the same action again (approve, mint, open or a round step): the wallet is asked again.
+        if (raw?.action) {
+          f.run(raw.action);
+          return;
+        }
         if (step && step.key !== "open" && step.key !== "wait" && step.key !== "unknown") f.run(step.key === "close" ? "close" : step.key === "publish" ? "publish" : step.key === "payout" ? "payout" : "prepare");
         return;
       default:
@@ -96,6 +101,8 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
 
   // ------------------------------------------------------------------ capsule (the round's sealed price)
   const pricePublic = !!view && (view.state === 3 || view.state === 4) && view.winningBucket > 0;
+  // The Open form is for the NEXT round: the latest round's cap, budget and price are then the last round's.
+  const openForm = !!wallet.account && !!view && step?.key === "open" && f.isFund && !f.pending;
   const capsule: CapsuleState = !view || view.id === 0n ? "empty" : pricePublic ? "open" : view.state === 1 || view.state === 2 ? "joined" : "sealed";
   const caption = !view
     ? "Reading the round"
@@ -106,7 +113,9 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
         : f.pending
           ? "Waiting for the chain"
           : pricePublic
-            ? `Round price ${priceLabel(view.winningBucket)}`
+            ? step?.key === "open"
+              ? `Last round: ${priceLabel(view.winningBucket)}`
+              : `Round price ${priceLabel(view.winningBucket)}`
             : view.state === 2
               ? "Price found, still sealed"
               : view.state === 1
@@ -265,7 +274,10 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
                 <>
                   <h2>Pay out</h2>
                   <Progress done={step.done} total={step.total} word="processed" />
-                  <p>Each transaction processes up to {SETTLE_BATCH} people. Everyone gets the same kind of transfer, so nobody can tell who exited.</p>
+                  <p data-testid="fund-payout-text">
+                    Each transaction processes up to {SETTLE_BATCH} people. Every wallet that isn&apos;t blocked gets the same kind of transfer, so the transfers
+                    alone don&apos;t show who exited.
+                  </p>
                   <div className="act">
                     <button type="button" className="go" data-testid="fund-payout-button" disabled={locked || !!f.blocker} onClick={() => f.run("payout")}>
                       {sendLabel(f.sending?.action === "payout" ? f.sending.phase : null, `Pay out the next ${Math.min(SETTLE_BATCH, step.total - step.done)}`)}
@@ -321,7 +333,7 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
               <Row k="People joined (all rounds)" testId="fund-count">
                 {Number(view.participantCount)}
               </Row>
-              {view.id > 0n && (
+              {view.id > 0n && !openForm && (
                 <>
                   <Row k="Price cap">{priceLabel(view.priceCapBucket)} per $1</Row>
                   <Row k="Budget added this round" testId="fund-added">
@@ -549,7 +561,7 @@ function OpenForm({
           </fieldset>
           <label className="fl" htmlFor="fund-deadline">
             <b>3. Deadline</b>
-            <span>Your local time. At least 10 minutes from now.</span>
+            <span>Your local time. At least 10 minutes and at most 7 days from now.</span>
           </label>
           <input
             id="fund-deadline"
@@ -558,6 +570,7 @@ function OpenForm({
             data-testid="fund-deadline-input"
             value={f.deadlineInput}
             min={toMin(f.minDeadlineSec)}
+            max={toMin(f.maxDeadlineSec)}
             onChange={(e) => f.setDeadlineInput(e.target.value)}
           />
           <p className="st" data-testid={f.deadline.ok ? "fund-deadline-local" : "fund-deadline-error"}>
@@ -625,10 +638,18 @@ function OpenForm({
             <Row k="Deadline" testId="fund-review-deadline" value={f.deadline.ok ? f.deadline.value.toString() : ""}>
               {f.deadline.ok ? localTimeText(f.deadline.value) : f.deadline.text}
             </Row>
+            {f.deadline.ok && (
+              <Row k="Open for" testId="fund-review-duration">
+                Open for {durationText(Number(f.deadline.value) - f.now / 1000)}
+              </Row>
+            )}
             <Row k="Budget to add" testId="fund-review-budget" value={budgetUnits.toString()}>
               {formatUsdc(budgetUnits)}
             </Row>
           </dl>
+          <p className="warn" data-testid="fund-deadline-warning">
+            The deadline can&apos;t be changed, and the round can&apos;t be closed before it.
+          </p>
           <p className="warn" data-testid="fund-warning">
             Money you add can&apos;t be withdrawn, even if it isn&apos;t used.
           </p>
@@ -650,10 +671,16 @@ function OpenForm({
             <button type="button" className="plain" data-testid="fund-review-back" disabled={locked} onClick={() => f.setStage("settings")}>
               Back
             </button>
-            {f.needsApprove && (
+            {f.needsApprove ? (
               <button type="button" className="go" data-testid="fund-approve-button" disabled={locked || !f.ack} onClick={() => f.run("approve")}>
-                {f.sending?.action === "approve" ? sendLabel(f.sending.phase, "") : `Approve ${formatUsdc(budgetUnits)}`}
+                {f.sending?.action === "approve" ? sendLabel(f.sending.phase, "") : `1. Approve ${formatUsdc(budgetUnits)}`}
               </button>
+            ) : (
+              budgetUnits > 0n && (
+                <span className="st done" data-testid="fund-approve-done">
+                  1. Approved {formatUsdc(budgetUnits)} ✓
+                </span>
+              )
             )}
             <button
               type="button"
@@ -662,7 +689,7 @@ function OpenForm({
               disabled={locked || f.needsApprove || (budgetUnits > 0n && !f.ack) || !f.settingsOk || f.publish?.status !== "ok"}
               onClick={() => f.run("open")}
             >
-              {f.sending?.action === "open" ? sendLabel(f.sending.phase, "") : `Open Round ${nextId}`}
+              {f.sending?.action === "open" ? sendLabel(f.sending.phase, "") : `${budgetUnits > 0n ? "2. " : ""}Open Round ${nextId}`}
             </button>
           </div>
         </div>

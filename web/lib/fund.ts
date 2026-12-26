@@ -23,6 +23,11 @@ export const SETTLE_BATCH = 10;
 export const REBUILD_BATCH = 8;
 /** The deadline must be at least this far in the future when the round is opened. */
 export const MIN_DEADLINE_LEAD_SEC = 600;
+/**
+ * The deadline must be at most this far in the future (7 days). A round can't be closed before its deadline or
+ * cancelled, so a wrong date (e.g. a year typo) would freeze the contract.
+ */
+export const MAX_DEADLINE_LEAD_SEC = 7 * 86_400;
 export const USDC_DECIMALS = 6;
 /** Test USDC minted per click of "Mint test USDC" (testnet only): $1,000. */
 export const MINT_AMOUNT = 1_000n * 10n ** 6n;
@@ -176,7 +181,7 @@ export function listFile(roundId: bigint, leaves: ReadonlyArray<ListLine>, root:
 
 // -------------------------------------------------------------------------------------------------- settings
 
-export type Parsed<T> = { ok: true; value: T } | { ok: false; text: string };
+export type Parsed<T> = { ok: true; value: T } | { ok: false; text: string; code?: "invalid" | "too-soon" | "too-late" };
 
 /** "$12.5" -> 12_500_000 base units (6 decimals). $0 is allowed. */
 export function parseBudget(raw: string): Parsed<bigint> {
@@ -198,15 +203,31 @@ export function toLocalInput(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/** Parses a datetime-local value as browser local time and checks it is at least 10 minutes after `nowMs`. */
+/**
+ * Parses a datetime-local value as browser local time and checks it is at least 10 minutes and at most 7 days after
+ * `nowMs` (exactly 7 days passes). Called again with the current time just before openRound is sent.
+ */
 export function parseDeadline(value: string, nowMs: number): Parsed<bigint> {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value.trim());
-  if (!m) return { ok: false, text: "Pick a date and time for the deadline." };
+  if (!m) return { ok: false, code: "invalid", text: "Pick a date and time for the deadline." };
   const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], m[6] ? +m[6] : 0);
-  if (Number.isNaN(d.getTime())) return { ok: false, text: "Pick a date and time for the deadline." };
+  if (Number.isNaN(d.getTime())) return { ok: false, code: "invalid", text: "Pick a date and time for the deadline." };
   const ts = Math.floor(d.getTime() / 1000);
-  if (ts < Math.floor(nowMs / 1000) + MIN_DEADLINE_LEAD_SEC) return { ok: false, text: "The deadline must be at least 10 minutes from now." };
+  const nowSec = Math.floor(nowMs / 1000);
+  if (ts < nowSec + MIN_DEADLINE_LEAD_SEC) return { ok: false, code: "too-soon", text: "The deadline must be at least 10 minutes from now." };
+  if (ts > nowSec + MAX_DEADLINE_LEAD_SEC) return { ok: false, code: "too-late", text: "The deadline must be no more than 7 days from now." };
   return { ok: true, value: BigInt(ts) };
+}
+
+/** "2 hours 15 minutes", "7 days", "1 day 3 minutes": rounded to the nearest minute, zero units left out. */
+export function durationText(sec: number): string {
+  const mins = Math.max(0, Math.round(sec / 60));
+  if (mins === 0) return "less than a minute";
+  const d = Math.floor(mins / 1440);
+  const h = Math.floor((mins % 1440) / 60);
+  const m = mins % 60;
+  const part = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  return [d ? part(d, "day") : "", h ? part(h, "hour") : "", m ? part(m, "minute") : ""].filter(Boolean).join(" ");
 }
 
 /** "Sat, 26 Dec 2026, 15:30 CET" in the browser's local time zone (the zone is always written). */

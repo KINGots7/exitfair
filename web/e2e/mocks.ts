@@ -532,6 +532,8 @@ export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
               await pass("send");
               // fw.hold(page, "reject-send"): the user presses Reject in the wallet.
               if (holds.has("reject-send")) throw err(4001, "User rejected the request.");
+              // fw.hold(page, "fail-send"): the wallet fails after it was asked (not a refusal).
+              if (holds.has("fail-send")) throw err(-32603, "Internal JSON-RPC error.");
               return forward(method, [{ ...(params?.[0] as object), from }]);
             }
             case "eth_signTypedData_v4":

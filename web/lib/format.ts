@@ -45,10 +45,14 @@ export function formatClaim(units: bigint): string {
   return `$${whole.toLocaleString("en-US")}${frac ? "." + frac : ""}`;
 }
 
-/** cUSDC has 6 decimals. "$225" for 225_000_000 base units, "$0.5" for 500_000. */
+/**
+ * USDC / cUSDC have 6 decimals. Whole dollars have no decimals ("$225" for 225_000_000 base units); cents always have
+ * two ("$0.50" for 500_000, "$250.50"); real extra decimals are kept ("$0.125", "$0.1234").
+ */
 export function formatUsdc(baseUnits: bigint): string {
   const whole = baseUnits / 1_000_000n;
-  const frac = (baseUnits % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "");
+  let frac = (baseUnits % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "");
+  if (frac.length === 1) frac += "0";
   return `$${whole.toLocaleString("en-US")}${frac ? "." + frac : ""}`;
 }
 

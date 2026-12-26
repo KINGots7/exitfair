@@ -5,6 +5,7 @@ import { buildTree, leafOf } from "@/lib/merkle";
 import { ROUND_LEAVES, ROUND_LISTS } from "@/lib/round-leaves";
 import {
   carryOver,
+  durationText,
   listFile,
   MAX_TOTAL_CLAIM_UNITS,
   nextStep,
@@ -104,7 +105,8 @@ describe("carry-over", () => {
 describe("publish first", () => {
   it("ok only when the stored list for that round id has the same root", () => {
     expect(publishCheck(5n, ROUND5_ROOT as Hex)).toEqual({ status: "ok" });
-    expect(publishCheck(6n, ROUND5_ROOT as Hex)).toEqual({ status: "missing" });
+    expect(publishCheck(6n, ROUND5_ROOT as Hex)).toEqual({ status: "ok" });
+    expect(publishCheck(7n, ROUND5_ROOT as Hex)).toEqual({ status: "missing" });
     expect(publishCheck(5n, ("0x" + "11".repeat(32)) as Hex)).toEqual({ status: "mismatch", storedRoot: ROUND5_ROOT });
   });
 
@@ -119,8 +121,12 @@ describe("publish first", () => {
     expect(f.text).toContain(`"6": LIST_ROUND_6,`);
   });
 
-  it("no Round 6 list is stored by this build", () => {
-    expect(ROUND_LISTS["6"]).toBeUndefined();
+  it("Round 6 stores the Round 5 list (same 8 people, same order, same claims, same root); no Round 7 list", () => {
+    const r6 = ROUND_LISTS["6"];
+    expect(r6).toHaveLength(8);
+    expect(r6.map((l) => [getAddress(l.address), l.claim])).toEqual(ROUND_LISTS["5"].map((l) => [getAddress(l.address), l.claim]));
+    expect(buildTree(r6.map((l) => leafOf(getAddress(l.address), l.claim))).root).toBe("0xb1a748fcc4192b71ee4089bffa12d42ae0365c493d9510b4d7ad16d7b3aa6928");
+    expect(ROUND_LISTS["7"]).toBeUndefined();
   });
 });
 
@@ -142,10 +148,44 @@ describe("settings", () => {
     const now = new Date(2026, 11, 26, 12, 0, 0).getTime();
     const in9 = toLocalInput(new Date(now + 9 * 60_000));
     const in11 = toLocalInput(new Date(now + 11 * 60_000));
-    expect(parseDeadline(in9, now)).toEqual({ ok: false, text: "The deadline must be at least 10 minutes from now." });
+    expect(parseDeadline(in9, now)).toEqual({ ok: false, code: "too-soon", text: "The deadline must be at least 10 minutes from now." });
     const ok = parseDeadline(in11, now);
     expect(ok).toEqual({ ok: true, value: BigInt(Math.floor((now + 11 * 60_000) / 1000)) });
     expect(parseDeadline("", now).ok).toBe(false);
+  });
+
+  it("deadline: at most 7 days away (exactly 7 days passes, 7 days + 1 minute fails, 2062 fails)", () => {
+    const now = new Date(2026, 11, 26, 12, 0, 0).getTime();
+    const week = 7 * 86_400_000;
+    expect(parseDeadline(toLocalInput(new Date(now + week)), now)).toEqual({ ok: true, value: BigInt((now + week) / 1000) });
+    const late = { ok: false, code: "too-late", text: "The deadline must be no more than 7 days from now." };
+    expect(parseDeadline(toLocalInput(new Date(now + week + 60_000)), now)).toEqual(late);
+    expect(parseDeadline("2062-12-26T12:00", now)).toEqual(late);
+    // Seconds into the minute: the latest minute that is still <= now + 7 days passes, the next one fails.
+    const now30 = now + 30_000;
+    expect(parseDeadline(toLocalInput(new Date(now + week)), now30).ok).toBe(true);
+    expect(parseDeadline(toLocalInput(new Date(now + week + 60_000)), now30)).toEqual(late);
+  });
+
+  it("deadline: a draft valid when entered is refused when checked again later (too soon) or earlier (too late)", () => {
+    const entered = new Date(2026, 11, 26, 12, 0, 0).getTime();
+    const soon = toLocalInput(new Date(entered + 11 * 60_000));
+    expect(parseDeadline(soon, entered).ok).toBe(true);
+    expect(parseDeadline(soon, entered + 2 * 60_000)).toMatchObject({ ok: false, code: "too-soon" });
+    const far = toLocalInput(new Date(entered + 7 * 86_400_000));
+    expect(parseDeadline(far, entered).ok).toBe(true);
+    expect(parseDeadline(far, entered - 5 * 60_000)).toMatchObject({ ok: false, code: "too-late" });
+  });
+
+  it("durationText: days / hours / minutes, zero units left out, singular and plural", () => {
+    expect(durationText(2 * 3600 + 15 * 60)).toBe("2 hours 15 minutes");
+    expect(durationText(7 * 86_400)).toBe("7 days");
+    expect(durationText(86_400 + 3600 + 60)).toBe("1 day 1 hour 1 minute");
+    expect(durationText(86_400 + 3 * 60)).toBe("1 day 3 minutes");
+    expect(durationText(10 * 60)).toBe("10 minutes");
+    expect(durationText(3600)).toBe("1 hour");
+    expect(durationText(59.6 * 60)).toBe("1 hour");
+    expect(durationText(20)).toBe("less than a minute");
   });
 });
 
@@ -233,7 +273,7 @@ describe("fund errors", () => {
   it("every kind has a title, a body and one action", () => {
     const all: FundErrorKind[] = [
       "no-wallet", "wrong-network", "not-fund", "too-early", "token-paused", "contract-blocked", "low-gas", "rejected", "previous-round-not-done",
-      "usdc-short", "deadline-too-soon", "relayer-slow", "relayer-down", "rpc-down", "tx-failed", "tx-dropped", "tx-unconfirmed", "step-moved", "unknown",
+      "usdc-short", "deadline-too-soon", "deadline-too-late", "send-unknown", "relayer-slow", "relayer-down", "rpc-down", "tx-failed", "tx-dropped", "tx-unconfirmed", "step-moved", "unknown",
     ];
     for (const k of all) {
       const v = fundErrorView(k, { fund: A, deadlineText: "Sat, 26 Dec 2026, 12:00 UTC" });
@@ -244,6 +284,10 @@ describe("fund errors", () => {
     expect(fundErrorView("not-fund", { fund: A }).body).toContain("0x4692A6…863E1d");
     expect(fundErrorView("too-early", { deadlineText: "X" }).body).toContain("open until X");
     expect(fundErrorView("tx-unconfirmed", {}).body).not.toMatch(/nothing was sent/i);
+    expect(fundErrorView("send-unknown", {}).body).toBe("We can't tell if it was sent. Check your wallet's activity before trying again.");
+    expect(fundErrorView("send-unknown", {}).body).not.toMatch(/nothing was sent/i);
+    expect(fundErrorView("rejected", {}).body).toMatch(/Nothing was sent/);
+    expect(fundErrorView("deadline-too-late", {}).body).toContain("The deadline must be no more than 7 days from now.");
   });
 
   it("never mentions a leftover budget or who exited", () => {

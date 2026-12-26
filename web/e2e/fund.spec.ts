@@ -4,7 +4,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { checkLayout, randomAddress, RPCS } from "./helpers";
 import { everShown, fw, installMockWallet, MockChain } from "./mocks";
-import { fundChain, fundDone, listText, localIn, openFund, people, ROUND4_PEOPLE, SIM_FUND, type FundPreset } from "./fund-helpers";
+import { fundChain, fundDone, listText, nonceKnown, localIn, openFund, people, ROUND4_PEOPLE, SIM_FUND, type FundPreset } from "./fund-helpers";
 import { ROUND_LISTS } from "../lib/round-leaves";
 import { MOCK_PROOF } from "./fund-sim";
 
@@ -223,14 +223,14 @@ test("publish first: root mismatch blocks opening and offers the list as a file"
   await fundDone(errors, chain);
 });
 
-test("publish first: no stored list for the new round id (Round 6) blocks opening", async ({ page }) => {
-  const { chain } = fundChain("settled-rebuilt", { roundId: 5 });
+test("publish first: no stored list for the new round id (Round 7) blocks opening", async ({ page }) => {
+  const { chain } = fundChain("settled-rebuilt", { roundId: 6 });
   const errors = await openFund(page, chain);
   await page.getByTestId("fund-list-input").fill(ROUND5_TEXT);
   await page.getByTestId("fund-list-check").click();
   await expect(page.getByTestId("fund-publish")).toHaveAttribute("data-status", "missing");
-  await expect(page.getByTestId("fund-publish")).toContainText("This app does not store a list for Round 6 yet.");
-  await expect(page.getByTestId("fund-list-download")).toHaveAttribute("download", "round-6-list.ts");
+  await expect(page.getByTestId("fund-publish")).toContainText("This app does not store a list for Round 7 yet.");
+  await expect(page.getByTestId("fund-list-download")).toHaveAttribute("download", "round-7-list.ts");
   await expect(page.getByTestId("fund-list-next")).toBeDisabled();
   await fundDone(errors, chain);
 });
@@ -259,7 +259,7 @@ test("open with a budget: mint (testnet only), approve the exact amount, review,
   await expect(page.getByTestId("fund-review-root")).toHaveAttribute("data-value", ROUND5_ROOT);
   await expect(page.getByTestId("fund-review-cap")).toHaveText("30¢ per $1");
   await expect(page.getByTestId("fund-review-deadline")).toContainText("GMT+9");
-  await expect(page.getByTestId("fund-review-budget")).toHaveText("$250.5");
+  await expect(page.getByTestId("fund-review-budget")).toHaveText("$250.50");
   await expect(page.getByTestId("fund-warning")).toBeVisible();
   await expect(page.getByTestId("fund-open-button")).toBeDisabled();
   await expect(page.getByTestId("fund-approve-button")).toBeDisabled(); // ack first
@@ -267,7 +267,7 @@ test("open with a budget: mint (testnet only), approve the exact amount, review,
   await page.getByTestId("fund-approve-button").click();
   await waitPending(page, "approve");
   chain.mine(undefined, "success");
-  await expect(page.getByTestId("fund-approve-status")).toHaveText("Approved: exactly $250.5 test USDC.");
+  await expect(page.getByTestId("fund-approve-status")).toHaveText("Approved: exactly $250.50 test USDC.");
   await expect(page.getByTestId("fund-approve-button")).toHaveCount(0);
   await page.getByTestId("fund-open-button").click();
   await waitPending(page, "open");
@@ -586,6 +586,7 @@ test("dropped transaction (nonce moved, step not done, two checks): it can be se
   const errors = await openFund(page, chain);
   await page.getByTestId("fund-close-button").click();
   await waitPending(page, "close");
+  await nonceKnown(page);
   chain.replace(undefined, { joined: false });
   await expect(err(page)).toHaveAttribute("data-kind", "tx-dropped", { timeout: 20_000 });
   await expect(page.getByTestId("fund-close-button")).toBeEnabled();

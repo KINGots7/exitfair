@@ -69,8 +69,20 @@ describe("claim and payout maths", () => {
   it("formats cUSDC base units (6 decimals)", () => {
     expect(formatUsdc(225_000_000n)).toBe("$225");
     expect(formatUsdc(400_000_000n)).toBe("$400");
-    expect(formatUsdc(500_000n)).toBe("$0.5");
+    expect(formatUsdc(500_000n)).toBe("$0.50");
     expect(formatUsdc(1n)).toBe("$0.000001");
+  });
+
+  it("formatUsdc shows cents with two decimals, whole dollars with none, real extra decimals kept", () => {
+    expect(formatUsdc(250_500_000n)).toBe("$250.50");
+    expect(formatUsdc(250_550_000n)).toBe("$250.55");
+    expect(formatUsdc(700_000_000n)).toBe("$700");
+    expect(formatUsdc(1_000_000_000n)).toBe("$1,000");
+    expect(formatUsdc(1_234_500_000n)).toBe("$1,234.50");
+    expect(formatUsdc(100_000n)).toBe("$0.10");
+    expect(formatUsdc(125_000n)).toBe("$0.125");
+    expect(formatUsdc(123_400n)).toBe("$0.1234");
+    expect(formatUsdc(0n)).toBe("$0");
   });
 
   it("payout = claimUnits * cents, as ExitFair._settleOne", () => {

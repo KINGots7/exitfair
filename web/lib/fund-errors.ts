@@ -15,6 +15,9 @@ export type FundErrorKind =
   | "previous-round-not-done"
   | "usdc-short"
   | "deadline-too-soon"
+  | "deadline-too-late"
+  /** The wallet failed after it was asked to sign (not a refusal): the transaction may or may not have been sent. */
+  | "send-unknown"
   | "relayer-slow"
   | "relayer-down"
   | "rpc-down"
@@ -160,6 +163,21 @@ export function fundErrorView(kind: FundErrorKind, ctx: FundErrorContext = {}): 
         body: "Pick a deadline at least 10 minutes from now. Nothing was sent.",
         action: "edit-settings",
         actionLabel: "Change the deadline",
+      };
+    case "deadline-too-late":
+      return {
+        ...base,
+        title: "The deadline is too late",
+        body: "The deadline must be no more than 7 days from now. Nothing was sent.",
+        action: "edit-settings",
+        actionLabel: "Change the deadline",
+      };
+    case "send-unknown":
+      return {
+        ...base,
+        ...again,
+        title: "Your wallet reported a problem",
+        body: "We can't tell if it was sent. Check your wallet's activity before trying again.",
       };
     case "relayer-slow":
       return { ...base, title: "Zama is taking longer than usual", body: "The price could not be fetched yet. Nothing was sent. Try again now.", action: "retry", actionLabel: "Try now" };

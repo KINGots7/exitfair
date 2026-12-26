@@ -141,6 +141,24 @@ export const localIn = (page: Page, minutes: number) =>
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
   }, minutes);
 
+/**
+ * Waits until the pending Fund tx watcher has seen the tx and stored its nonce. A test that replaces / drops the tx
+ * must wait for this first: once the tx is gone the nonce can't be read, and the lock (correctly) stays.
+ */
+export async function nonceKnown(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i)!;
+          if (k.startsWith("exitfair:pending-fund:")) return typeof JSON.parse(localStorage.getItem(k)!).nonce === "number";
+        }
+        return false;
+      }),
+    )
+    .toBe(true);
+}
+
 export async function fundDone(errors: string[], chain: MockChain) {
   expect(chain.external, "requests that left the machine").toEqual([]);
   expect(errors, "console errors").toEqual([]);

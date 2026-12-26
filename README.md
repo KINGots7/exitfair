@@ -178,15 +178,6 @@ The end-to-end live run (deploy, budget, 5 joins, close, finalize, settle, rebui
 `scripts/live-join/live-step2.mjs` (run live on Dec 25, 2026, see `reports/bsc-testnet-step2.md`); it refuses to run unless `LIVE_CONFIRM=1` is set and exits non-zero unless every expected payout, claim and log comparison matches. See the header of the
 script for the environment variables.
 
-## Known issue: MetaMask warning
-
-MetaMask may show a deceptive-site warning for the ExitFair web app. It affects the main domain
-([https://exitfair.vercel.app](https://exitfair.vercel.app)) too, not only the preview deployments. It is tracked in
-[MetaMask/eth-phishing-detect#327271](https://github.com/MetaMask/eth-phishing-detect/issues/327271).
-Check that the address bar shows the deployment you expect and the contract address
-(`0x5B5FcA6321234E7c206Da9Cf83d0FA8A41309Fe7`, see Status above) before you connect, and read the issue for its current
-status. The same note is in [`web/README.md`](web/README.md).
-
 ## License
 
 MIT
