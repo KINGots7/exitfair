@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { checkLayout, connect, randomAddress, waitForRound, watchConsole } from "./helpers";
-import { fw, installMockWallet, MockChain } from "./mocks";
+import { fw, installMockWallet, MockChain, storedRootOf } from "./mocks";
 
 test.skip(!!process.env.BASE_URL, "needs the local e2e build (NEXT_PUBLIC_EXITFAIR_E2E=1) - not available on a deployed preview");
 
@@ -78,7 +78,7 @@ test.describe("Replay", () => {
     // Play all walks through every step on its own.
     await page.getByTestId("replay-play").click();
     await expect(page.getByTestId("replay-play")).toHaveText("Pause");
-    const titles = ["Five people seal their lowest price", "One price for everyone: 20¢", "Everyone gets a transfer", "Round 2 opens at a new price: 35¢", "Everyone gets a transfer again"];
+    const titles = ["Five people seal their lowest price", "One price for everyone: 20¢", "Everyone gets a transfer", "Round 2 finds a new price: 35¢", "Everyone gets a transfer again"];
     for (let i = 0; i < 5; i++) {
       await expect(page.getByTestId("replay-title")).toHaveText(titles[i], { timeout: 10_000 });
       await expect(page.getByTestId("replay-stepn")).toHaveText(`Step ${i + 1} of 5`);
@@ -187,11 +187,13 @@ test.describe("Replay", () => {
 
 // --------------------------------------------------------------------------------------------------- Live round
 
+const text0 = (t: string) => t.replace(/\s+/g, " ");
+
 const STATES: { name: string; live: MockChain["live"]; offset?: number; key: string; label: string; price?: string; progress?: string }[] = [
   { name: "Open", live: { id: 7n, state: 1 }, key: "open", label: "Open" },
   { name: "Joining closed", live: { id: 7n, state: 1 }, offset: -120, key: "joining-closed", label: "Joining closed" },
   { name: "Finding the price", live: { id: 7n, state: 2 }, offset: -120, key: "finding-price", label: "Finding the price" },
-  { name: "Paying out", live: { id: 7n, state: 3, winningBucket: 4, settleCursor: 3n }, offset: -120, key: "paying-out", label: "Paying out", price: "Round price: 20¢. Sales volume is private.", progress: "3 of 6 transfers sent" },
+  { name: "Paying out", live: { id: 7n, state: 3, winningBucket: 4, settleCursor: 3n }, offset: -120, key: "paying-out", label: "Paying out", price: "Round price: 20¢. Sales volume is private.", progress: "3 of 6 people processed" },
   { name: "Finished", live: { id: 7n, state: 4, winningBucket: 2, settleCursor: 6n }, offset: -120, key: "finished", label: "Finished", price: "Round price: 10¢. Sales volume is private." },
   { name: "No price this round", live: { id: 7n, state: 4, winningBucket: 0 }, offset: -120, key: "no-price", label: "No price this round", price: "No round price this round. Sales volume is private." },
   { name: "Cancelled", live: { id: 7n, state: 5 }, offset: -120, key: "cancelled", label: "Cancelled" },
@@ -215,6 +217,11 @@ test.describe("Live round", () => {
       await expect(page.getByTestId("live-count")).toHaveText("6");
       await expect(page.getByTestId("live-countdown")).toHaveCount(s.key === "open" ? 1 : 0);
       if (s.key === "open") await expect(page.getByTestId("live-countdown")).toHaveText(/^\d{2}:\d{2}:\d{2}$|^\d+d \d{2}:\d{2}:\d{2}$/);
+      // The fund's limit: "will pay up to" only while no price can have been set; "was" once the round is decided.
+      const decided = ["paying-out", "finished", "no-price", "cancelled"].includes(s.key);
+      await expect(page.getByTestId("live-limit")).toHaveText(decided ? "The fund's limit was 40¢ per $1." : "The fund will pay up to 40¢ per $1.");
+      if (decided) expect(text0(await page.getByTestId("live-view").innerText())).not.toContain("will pay up to");
+      if (s.key === "finished") await expect(page.getByTestId("live-view")).toContainText("Payouts are finished.");
       if (s.price) await expect(page.getByTestId("live-price")).toHaveText(s.price);
       else await expect(page.getByTestId("live-price")).toHaveCount(0);
       if (s.progress) {
@@ -223,6 +230,7 @@ test.describe("Live round", () => {
       } else await expect(page.getByTestId("live-progress")).toHaveCount(0);
       const text = await page.getByTestId("live-view").innerText();
       expect(text).not.toMatch(/\bsold\b|\bcleared\b/i);
+      expect(text).not.toMatch(/Everyone gets a transfer|Every participant got a transfer|transfers sent/);
       await finish(errors, chain);
     });
 
@@ -251,7 +259,8 @@ test.describe("Live round", () => {
       });
 
   test("verified list shows claims; a list that does not match the on-chain root is not presented as verified", async ({ page }) => {
-    const chain = new MockChain(); // default: round 3 with the Round 4 root -> the stored Round 3 list does not match
+    const chain = new MockChain();
+    chain.live = { id: 3n, merkleRoot: storedRootOf(4n) }; // round 3 with the Round 4 root -> the stored Round 3 list does not match
     const errors = await start(page, chain);
     await page.goto("/#round");
     await expect(page.getByTestId("live-list")).toHaveAttribute("data-status", "mismatch", { timeout: 30_000 });
@@ -290,6 +299,26 @@ test.describe("Live round", () => {
     await expect(page.getByTestId("live-refresh-error")).toHaveCount(0, { timeout: 10_000 });
     expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
     expect(chain.external).toEqual([]);
+  });
+
+  test("refresh reads participantCount and only NEW participantList indices (known ones are cached)", async ({ page }) => {
+    const chain = new MockChain();
+    chain.live = { id: 4n, state: 1 };
+    chain.participants = Array.from({ length: 6 }, () => randomAddress());
+    const errors = await start(page, chain, { refreshMs: 1000 });
+    await page.goto("/#round");
+    await expect(page.getByTestId("live-count")).toHaveText("6", { timeout: 30_000 });
+    expect([...chain.listIndices].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5]);
+    // Several refreshes with the same people: participantCount is read again, no participantList at all.
+    const counts = chain.calls.filter((c) => c === "participantCount").length;
+    await expect.poll(() => chain.calls.filter((c) => c === "participantCount").length, { timeout: 15_000 }).toBeGreaterThanOrEqual(counts + 2);
+    expect(chain.listIndices).toHaveLength(6);
+    // Two people join: only indices 6 and 7 are read.
+    chain.participants = [...chain.participants, randomAddress(), randomAddress()];
+    await expect(page.getByTestId("live-count")).toHaveText("8", { timeout: 15_000 });
+    expect(chain.listIndices.slice(6).sort((a, b) => a - b)).toEqual([6, 7]);
+    await expect(page.getByTestId("live-participants").locator("li").last()).toContainText(chain.participants[7], { ignoreCase: true });
+    await finish(errors, chain);
   });
 
   test("no private value is requested or shown (wallet installed, not connected)", async ({ page }) => {

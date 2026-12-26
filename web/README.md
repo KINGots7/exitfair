@@ -21,16 +21,17 @@ Next.js 16 app (App Router, TypeScript) for ExitFair on BSC Testnet (97). It use
 
 ### Live round
 
-- Read with no wallet: `currentRoundId()`, `getRound(id)`, `participantCount()`, then `participantList(i)` for every index. No `eth_getLogs`. No encrypted-value getter is ever called and nothing is decrypted.
+- Read with no wallet: `currentRoundId()`, `getRound(id)`, `participantCount()`, then `participantList(i)` for the indices not read yet. `participantList` is one append-only list for all rounds, so the page caches the known addresses per contract and each 15 s refresh reads only the new indices (`cached.length .. participantCount-1`); it reads every index again if the count shrinks or the round id goes backwards. No `eth_getLogs`. No encrypted-value getter is ever called and nothing is decrypted.
   (The contract's `participants(roundId)` returns the number of joins in a round, so the address list comes from the public array getter `participantList(i)`.)
-- States (`lib/live-round.ts`, from `ExitFair.RoundState` + deadline + winning bucket): **Open** (before the deadline), **Joining closed** (Open, deadline passed), **Finding the price** (Closed), **Paying out** (Settling, with `settleCursor` of `participantCount` transfers sent), **Finished** (Settled with a price), **No price this round** (Settled with bucket 0), **Cancelled**.
+- States (`lib/live-round.ts`, from `ExitFair.RoundState` + deadline + winning bucket): **Open** (before the deadline), **Joining closed** (Open, deadline passed), **Finding the price** (Closed), **Paying out** (Settling, "X of Y people processed" from `settleCursor` of `participantCount`), **Finished** (Settled with a price, "Payouts are finished."), **No price this round** (Settled with bucket 0), **Cancelled**.
 - Once the price is public: "Round price: X¢. Sales volume is private." Nothing on the page says or hints who exited.
 - At most 12 capsules are drawn on a phone (16 on wider screens), then "+N more". The full list of addresses is always shown as text.
+- Capsules stand in balanced rows (`capsuleRows` in `lib/live-round.ts`, back row first, rows differ by at most 1, larger rows at the back): 5 = 3+2, 6 = 3+3, 7 = 4+3, 8 = 4+4, 12 = 4+4+4 on a phone and 6+6 on a wider screen. The scene fits the rows to the canvas (`fitRound` in `lib/scene/scene.ts`): rows move forward / apart until no capsule touches another capsule or a price label, then the camera fits capsules, labels and stairs inside the canvas with a margin. It refits on every resize, so a rotated phone gets a clean new arrangement. `data-rows` and `data-settled` (capsules have landed) are on `[data-testid=live-scene]`.
 - Refreshes every 15 s while the tab is shown, without blanking or a loading state. If a refresh fails, the last good data stays on screen with its age ("Updated 32 s ago") and a black notice with "Try now".
 
 ### Round lists by round id
 
-`lib/round-leaves.ts` stores each round's public list under its round id (`ROUND_LISTS`): Rounds 1 and 2 use the 5-leaf list (root `0x4bb0ce85…8f1e`), Round 3 the 6-leaf list, Round 4 the live Join list (`ROUND_LEAVES`, unchanged). `lib/round-lists.ts` rebuilds the root and compares it with that round's on-chain `merkleRoot`. A list that does not match is never presented as verified, and its claims are not shown.
+`lib/round-leaves.ts` stores each round's public list under its round id (`ROUND_LISTS`): Rounds 1 and 2 use the 5-leaf list (root `0x4bb0ce85…8f1e`), Round 3 the 6-leaf list, Round 4 the live Join list (`ROUND_LEAVES`, unchanged), Round 5 (prepared, not opened on chain) the 7 Round 4 leaves in the same order plus `0xFc9a6beaB775d1FBA9b6966F9346162ea2C2FbeE` with claim $1,500 (root `0xb1a748fc…6928`). The Join flow picks its list by the current round id (`joinListFor(round.id)`), so when Round 5 opens it uses the Round 5 list; a round with no stored list shows "list mismatch" and never guesses. `lib/round-lists.ts` rebuilds the root and compares it with that round's on-chain `merkleRoot`. A list that does not match is never presented as verified, and its claims are not shown.
 
 ### One scene at a time
 
@@ -130,8 +131,10 @@ npm run test:live        # live EIP-712 decryption as victim_fay (no transaction
 ### Playwright (`npm run test:e2e`)
 
 - By default it builds the app and starts it with `next start` on port 3417. Set `BASE_URL=https://…` to test a deployed preview instead.
-- It covers the Join screen at 360×800 and 1280×800: no wallet, wrong network (fake provider on `0x38`, then switch), not on the list (random address), already joined, and signature refused.
-- It covers the listed flow: choose, a real browser encryption against the live relayer, and the final confirmation. Join is never clicked.
+- It covers the Join screen at 360×800 and 1280×800: no wallet, wrong network (fake provider on `0x38`, then switch), not on the list (random address), no gas, already joined, and signature refused. These run on MockChain (`joinTestChain` in `e2e/mocks.ts`): a fixed Open Round 4, a fixed deadline, a pinned page clock and the root of the list the app stores for that round id, so they do not depend on the live round.
+- It covers the listed flow: choose, a real browser encryption against the live relayer, and the final confirmation. Join is never clicked. The round is mocked; only the Zama SDK's own reads (ACL / verifier contracts) go to the real chain.
+- `e2e/live-smoke.spec.ts` is the one read-only live smoke test (real public RPCs, no wallet, no transactions). It passes in any round state and never asserts a round id or state.
+- `e2e/live-layout.spec.ts` (MockChain) checks the Live round capsule rows for 5, 6, 7, 8 and 12 people at 390×844 and 1280×800 (row arrangement, no capsule overlap, no capsule over a price label or text, inside the screen with a margin, measured after the capsules land) and a phone rotation (390×844 → 844×390 → back).
 - It covers Replay and Live round on the live chain, and `e2e/replay-live.spec.ts` (offline, MockChain) covers: Replay with no wallet and every RPC blocked (all 5 steps play, "Saved from chain"), Replay numbers and tx links against `reports/bsc-testnet-step2.json`, no wallet popup, every Live round state, 0 / 1 / 7 / 30 participants, a failed refresh that keeps old data with its age, no private reads, 320 px width, keyboard use, one scene drawing at a time with Join state kept, and reduced motion.
 - Every screen check asserts zero console errors, no horizontal scroll, and interactive elements at least 44 px tall.
 - It also checks headers and cross-origin isolation, the observer count with a simulated read failure, a simulated public RPC outage, WebGL disabled (`--disable-webgl --disable-3d-apis`), and reduced motion (no frames drawn while idle).
@@ -159,7 +162,8 @@ npm run test:live        # live EIP-712 decryption as victim_fay (no transaction
 
 ## Known issue: MetaMask warning
 
-MetaMask may show a deceptive-site warning for the preview domain. It is tracked in
+MetaMask may show a deceptive-site warning for this app. It affects the main domain
+([https://exitfair.vercel.app](https://exitfair.vercel.app)) too, not only the preview deployments. It is tracked in
 [MetaMask/eth-phishing-detect#327271](https://github.com/MetaMask/eth-phishing-detect/issues/327271).
 Check that the address bar shows the deployment you expect and the contract address above before you connect, and read the issue for its current status.
 

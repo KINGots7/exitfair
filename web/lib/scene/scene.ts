@@ -31,9 +31,15 @@ type Capsule = {
   set(t: string): void;
 };
 
+/** A projected box on the canvas, in CSS px from the canvas' top-left corner. */
+export type ScreenBox = { x: number; y: number; w: number; h: number };
+
 export type SceneApi = {
-  /** Replaces the capsules of row `k`. perRow (round only): capsules per row when there are more than 6. */
-  people(k: SceneMode, list: string[], perRow?: number): void;
+  /**
+   * Replaces the capsules of `k`. rows (round only): capsules per row, BACK row first (lib/live-round.ts
+   * capsuleRows). The round layout is then fitted to the canvas (see fitRound) and fitted again on every resize.
+   */
+  people(k: SceneMode, list: string[], rows?: number[]): void;
   mode(k: SceneMode): void;
   open(k: SceneMode, i: number, on: boolean, text?: string | null): void;
   stamp(k: SceneMode, i: number): void;
@@ -49,6 +55,10 @@ export type SceneApi = {
   dist: number;
   /** Frames drawn so far (tests use it to check reduced motion stops drawing). */
   frames(): number;
+  /** Where the capsules (with their row, 0 = back) and the price labels are drawn right now (tests measure layout). */
+  boxes(k: SceneMode): { capsules: (ScreenBox & { row: number })[]; labels: (ScreenBox & { text: string })[] };
+  /** Called when the round capsules have landed and stopped moving (true) or start moving again (false). */
+  onSettle: ((settled: boolean) => void) | null;
   /** Paused (e.g. its tab is not shown): the render loop stops and draws nothing until unpaused. */
   pause(on: boolean): void;
   dispose(): void;
@@ -96,7 +106,8 @@ export function makeScene(canvas: HTMLCanvasElement, calm: boolean, fontFamily =
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const words = (text: string, ink: string, size = 150) => {
+  /** Text texture (256 px square). `glyph`, if given, receives the drawn text's box in canvas px (+2 px). */
+  const words = (text: string, ink: string, size = 150, glyph?: { l: number; r: number; t: number; b: number }) => {
     const c = document.createElement("canvas");
     c.width = c.height = 256;
     const x = c.getContext("2d")!;
@@ -106,6 +117,17 @@ export function makeScene(canvas: HTMLCanvasElement, calm: boolean, fontFamily =
     const s = text.length > 4 ? 78 : text.length > 3 ? size * 0.66 : size * 0.8;
     x.font = `800 ${s}px ${fontFamily}`;
     x.fillText(text, 128, 138);
+    if (glyph) {
+      const m = x.measureText(text);
+      const asc = m.actualBoundingBoxAscent || s * 0.75,
+        desc = m.actualBoundingBoxDescent || s * 0.25;
+      Object.assign(glyph, {
+        l: 128 - (m.actualBoundingBoxLeft || m.width / 2) - 2,
+        r: 128 + (m.actualBoundingBoxRight || m.width / 2) + 2,
+        t: 138 - asc - 2,
+        b: 138 + desc + 2,
+      });
+    }
     const t = new T.CanvasTexture(c);
     t.colorSpace = T.SRGBColorSpace;
     t.anisotropy = 8;
@@ -199,10 +221,15 @@ export function makeScene(canvas: HTMLCanvasElement, calm: boolean, fontFamily =
     );
     m.castShadow = m.receiveShadow = true;
     m.position.set((i - 3.5) * 1.27, 0, -1.75);
-    const t = new T.Mesh(new T.PlaneGeometry(1.24, 1.24), new T.MeshBasicMaterial({ map: words((i + 1) * 5 + "¢", "#0d0e0f", 158), transparent: true }));
+    const g = { l: 0, r: 256, t: 0, b: 256 },
+      text = (i + 1) * 5 + "¢";
+    const t = new T.Mesh(new T.PlaneGeometry(1.24, 1.24), new T.MeshBasicMaterial({ map: words(text, "#0d0e0f", 158, g), transparent: true }));
     t.material.depthWrite = false;
     t.position.set(m.position.x, h + 0.42, m.position.z);
-    return { m, t, h, lit: spring(0), x: m.position.x };
+    // The drawn text inside the label plane, in plane units (1.24 per 256 px; y up), for layout and tests.
+    const k = 1.24 / 256;
+    const glyph = { l: (g.l - 128) * k, r: (g.r - 128) * k, t: (128 - g.t) * k, b: (128 - g.b) * k };
+    return { m, t, h, lit: spring(0), x: m.position.x, glyph, text };
   };
 
   const rows: Record<SceneMode, T.Group> = { replay: new T.Group(), join: new T.Group(), round: new T.Group() };
@@ -262,30 +289,181 @@ export function makeScene(canvas: HTMLCanvasElement, calm: boolean, fontFamily =
     wake();
   };
 
+  // ------------------------------------------------------------------ Live round layout (balanced rows, fitted)
+  // Rows of capsules stand in front of the stairs, the back row first. The camera looks down at ROUND_UP, so each
+  // row in front is drawn lower on the screen. fitRound() pushes the rows forward / apart until, as drawn on THIS
+  // canvas, no capsule touches another capsule or a price label (lit or not), then moves the camera so capsules,
+  // labels and stairs all fit inside the canvas with a margin. It runs again on every resize (phone rotation).
+  const ROUND_UP = 0.55;
+  /** Capsule silhouette radius (shell + gold band), before scaling. */
+  const CAPSULE_RADIUS = R * 1.012 + 0.05;
+  const RL = { rows: [] as number[], s: 1, gap: 2, zBack: 0.6, dz: 3, d: 30, ty: 1.2, tz: 2 };
+  const tanHalf = () => Math.tan((cam.fov * Math.PI) / 360);
+  const roundCamera = (d: number, ty: number, tz: number) => {
+    cam.position.set(0, ty + d * Math.sin(ROUND_UP), tz + d * Math.cos(ROUND_UP));
+    cam.lookAt(0, ty, tz);
+    cam.updateMatrixWorld();
+  };
+  const pv = new T.Vector3(),
+    fwd = new T.Vector3();
+  /** Screen box (CSS px) of a sphere at (x, y, z) with radius r, for the current camera. */
+  const sphereBox = (x: number, y: number, z: number, r: number): ScreenBox => {
+    cam.getWorldDirection(fwd);
+    const depth = Math.max(0.01, pv.set(x, y, z).sub(cam.position).dot(fwd));
+    pv.set(x, y, z).project(cam);
+    const ry = (r / (depth * tanHalf())) * (H / 2) * 1.03,
+      rx = ry; // same px radius both ways (square pixels)
+    const cx = ((pv.x + 1) / 2) * W,
+      cy = ((1 - pv.y) / 2) * H;
+    return { x: cx - rx, y: cy - ry, w: 2 * rx, h: 2 * ry };
+  };
+  /** Screen box of the TEXT on a price label, with the label centre at height y and scale sc. */
+  const labelBox = (p: (typeof P)[number], y: number, sc: number): ScreenBox => {
+    let x0 = Infinity,
+      y0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity;
+    for (const gx of [p.glyph.l, p.glyph.r])
+      for (const gy of [p.glyph.t, p.glyph.b]) {
+        pv.set(p.x + gx * sc, y + gy * sc, -1.75).project(cam);
+        const sx = ((pv.x + 1) / 2) * W,
+          sy = ((1 - pv.y) / 2) * H;
+        x0 = Math.min(x0, sx);
+        x1 = Math.max(x1, sx);
+        y0 = Math.min(y0, sy);
+        y1 = Math.max(y1, sy);
+      }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  };
+  const hit = (a: ScreenBox, b: ScreenBox, pad: number) => a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
+  /** Planned capsule centres (x, z) and row, from RL. */
+  const plan = () => {
+    const out: { x: number; z: number; row: number }[] = [];
+    RL.rows.forEach((n, r) => {
+      for (let j = 0; j < n; j++) out.push({ x: (j - (n - 1) / 2) * RL.gap, z: RL.zBack + r * RL.dz, row: r });
+    });
+    return out;
+  };
+  /** Everything the camera must keep inside the canvas: capsules (with their bob), labels lit and unlit, stair feet. */
+  const roundBoxes = () => {
+    const r = CAPSULE_RADIUS * RL.s + 0.04,
+      cy = R * RL.s + 0.04;
+    const caps = plan().map((q) => ({ ...sphereBox(q.x, cy, q.z, r), row: q.row }));
+    const labels = P.flatMap((p) => [labelBox(p, p.h + 0.42, 1), labelBox(p, p.h + 1.14, 1.3)]);
+    const feet = P.flatMap((p) =>
+      [-0.54, 0.54].map((dx) => {
+        pv.set(p.x + dx, 0, -1.75 + 0.54).project(cam);
+        const sx = ((pv.x + 1) / 2) * W,
+          sy = ((1 - pv.y) / 2) * H;
+        return { x: sx, y: sy, w: 0, h: 0 };
+      }),
+    );
+    return { caps, labels, feet };
+  };
+  /** Camera distance + target so every box fits inside the canvas minus the margins. */
+  const fitCamera = () => {
+    const mx = Math.max(14, W * 0.04),
+      my = Math.max(12, H * 0.05);
+    const lastZ = RL.zBack + (RL.rows.length - 1) * RL.dz;
+    RL.tz = (-1.75 + Math.max(lastZ, 0)) / 2;
+    const bounds = () => {
+      const b = roundBoxes();
+      const all = [...b.caps, ...b.labels, ...b.feet];
+      return {
+        x0: Math.min(...all.map((q) => q.x)),
+        x1: Math.max(...all.map((q) => q.x + q.w)),
+        y0: Math.min(...all.map((q) => q.y)),
+        y1: Math.max(...all.map((q) => q.y + q.h)),
+      };
+    };
+    const fits = (d: number) => {
+      roundCamera(d, RL.ty, RL.tz);
+      const b = bounds();
+      return b.x0 >= mx && b.x1 <= W - mx && b.y0 >= my && b.y1 <= H - my;
+    };
+    for (let pass = 0; pass < 4; pass++) {
+      let lo = 4,
+        hi = 400;
+      if (!fits(hi)) hi = 2000;
+      for (let i = 0; i < 34; i++) {
+        const mid = (lo + hi) / 2;
+        if (fits(mid)) hi = mid;
+        else lo = mid;
+      }
+      RL.d = hi;
+      roundCamera(RL.d, RL.ty, RL.tz);
+      // Centre the content vertically: move the target by the off-centre amount (screen px -> world units).
+      const b = bounds();
+      const off = (b.y0 + b.y1) / 2 - H / 2;
+      if (Math.abs(off) < 1) break;
+      RL.ty -= (off / (H / 2)) * RL.d * tanHalf() * 0.9;
+    }
+    roundCamera(RL.d, RL.ty, RL.tz);
+  };
+  function fitRound() {
+    const n = RL.rows.length;
+    // Scale and spacing: the widest row fits the stairs' width; a 3-row layout uses slightly smaller capsules.
+    const widest = Math.max(1, ...RL.rows);
+    RL.s = Math.min(1, 10.2 / (widest * 2.05), n >= 3 ? 0.82 : 1);
+    RL.gap = 2.05 * RL.s;
+    const r = CAPSULE_RADIUS * RL.s + 0.04;
+    RL.zBack = 0.4;
+    RL.dz = (2 * r + 0.1) / Math.sin(ROUND_UP);
+    RL.ty = 1.2;
+    if (W > 1 && H > 1 && n > 0) {
+      for (let i = 0; i < 80; i++) {
+        fitCamera();
+        const b = roundBoxes();
+        const pad = 4;
+        const onLabel = b.caps.some((c) => b.labels.some((l) => hit(c, l, pad)));
+        const onCapsule = b.caps.some((c, ci) => b.caps.some((o, oi) => oi > ci && o.row !== c.row && hit(c, o, pad)));
+        if (!onLabel && !onCapsule) break;
+        if (onLabel) RL.zBack += 0.15;
+        if (onCapsule) RL.dz += 0.15;
+      }
+    }
+    if (n === 0 || W <= 1 || H <= 1) fitCamera();
+    const q = plan();
+    set.round.forEach((c, i) => {
+      if (!q[i]) return;
+      c.g.position.x = q[i].x;
+      c.g.position.z = q[i].z;
+      c.g.scale.setScalar(RL.s);
+      c.base = RL.s;
+    });
+    if (mode === "round") {
+      // Wider shadow box so the front rows keep their shadows.
+      Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14 });
+      sun.shadow.camera.updateProjectionMatrix();
+    }
+  }
+  let settledNow: boolean | null = null;
+  const setSettled = (v: boolean) => {
+    if (settledNow === v) return;
+    settledNow = v;
+    api.onSettle?.(v);
+  };
+
   const api: SceneApi = {
-    people(k, list, perRow) {
-      // Calling people() again replaces the row: the old capsules are removed and freed.
+    people(k, list, rowSizes) {
+      // Calling people() again replaces the capsules: the old ones are removed and freed.
       for (const c of set[k]) {
         rows[k].remove(c.g);
         freeObject(c.g);
       }
-      // One row (design spacing) up to 6 capsules, or when no perRow is given. Bigger live rounds: rows of
-      // `perRow`, scaled to fit the same width, the first row in front.
-      const many = k === "round" && perRow && list.length > 6;
-      const across = many ? Math.min(perRow, list.length) : list.length;
-      const gap = many ? Math.min(1.75, 10.4 / across) : k === "round" ? 1.75 : 2.1;
-      const scale = many ? Math.min(1, gap / 1.75) : 1;
       set[k] = list.map((p, i) => {
         const c = capsule(p);
-        const row = many ? Math.floor(i / across) : 0;
-        const inRow = many ? Math.min(across, list.length - row * across) : list.length;
-        const col = many ? i % across : i;
-        c.g.position.set((col - (inRow - 1) / 2) * gap, 0, many ? 2.1 - row * 1.55 * scale : 1.35);
-        c.g.scale.setScalar(scale);
-        c.base = scale;
+        c.g.position.set((i - (list.length - 1) / 2) * 2.1, 0, 1.35); // replay / join: one row (design spacing)
         rows[k].add(c.g);
         return c;
       });
+      if (k === "round") {
+        // Balanced rows (back row first); anything that does not add up falls back to one row per 4.
+        const ok = rowSizes && rowSizes.reduce((a, b) => a + b, 0) === list.length && rowSizes.every((r) => r > 0);
+        RL.rows = ok ? rowSizes.slice() : Array.from({ length: Math.ceil(list.length / 4) }, (_, r) => Math.min(4, list.length - r * 4));
+        fitRound();
+        setSettled(false);
+      }
       touch();
     },
     mode(k) {
@@ -316,6 +494,7 @@ export function makeScene(canvas: HTMLCanvasElement, calm: boolean, fontFamily =
           c.fall = 3 + i * 0.9;
           c.fv = 0;
         });
+      if (k === "round" && !calm && set[k].length) setSettled(false);
       touch();
     },
     busy(on) {
@@ -359,6 +538,12 @@ export function makeScene(canvas: HTMLCanvasElement, calm: boolean, fontFamily =
       H = e?.clientHeight || 1;
       gl.setSize(W, H, false);
       cam.aspect = W / H;
+      if (mode === "round") {
+        cam.updateProjectionMatrix();
+        fitRound(); // rotate / resize: the rows are fitted to the new shape
+        touch();
+        return;
+      }
       const wide = mode === "join" ? 2.7 : 10.9,
         tall = mode === "join" ? 3.1 : 5.5,
         t = Math.tan((cam.fov * Math.PI) / 360);
@@ -384,6 +569,21 @@ export function makeScene(canvas: HTMLCanvasElement, calm: boolean, fontFamily =
     place: null,
     dist: 10,
     frames: () => frames,
+    boxes(k) {
+      cam.updateMatrixWorld();
+      const rowOf: number[] = [];
+      RL.rows.forEach((n, r) => {
+        for (let j = 0; j < n; j++) rowOf.push(r);
+      });
+      return {
+        capsules: set[k].map((c, i) => {
+          const sc = c.base ?? 1;
+          return { ...sphereBox(c.g.position.x, c.g.position.y + R * sc, c.g.position.z, CAPSULE_RADIUS * sc), row: k === "round" ? (rowOf[i] ?? 0) : 0 };
+        }),
+        labels: stairs.visible ? P.map((p) => ({ ...labelBox(p, p.t.position.y, p.t.scale.x), text: p.text })) : [],
+      };
+    },
+    onSettle: null,
     pause(on) {
       if (paused === on) return;
       paused = on;
@@ -428,6 +628,11 @@ export function makeScene(canvas: HTMLCanvasElement, calm: boolean, fontFamily =
     },
   };
   const eye = () => {
+    if (mode === "round") {
+      // Fitted camera (fitRound); no pointer parallax, so the fitted layout stays exactly as checked.
+      roundCamera(RL.d, RL.ty, RL.tz);
+      return;
+    }
     const j = mode === "join",
       d = api.dist,
       up = j ? 0.16 : 0.36;
@@ -497,6 +702,10 @@ export function makeScene(canvas: HTMLCanvasElement, calm: boolean, fontFamily =
         p.c.sq.s = -5;
         p.c.pop.v = 1.25;
       }
+    }
+    if (mode === "round") {
+      const still = set.round.every((c) => !(c.fall && c.fall > 0) && Math.abs(c.sq.v) < 0.01 && Math.abs(c.sq.s) < 0.1 && Math.abs(c.pop.v - 1) < 0.01);
+      setSettled(still);
     }
     eye();
     gl.render(scene, cam);

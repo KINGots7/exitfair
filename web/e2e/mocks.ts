@@ -1,6 +1,8 @@
 // Offline, deterministic mocks for e2e/wallet-safety.spec.ts:
 //  - MockChain: answers every JSON-RPC call the page makes to the public BSC testnet RPC (route mock), with a
-//    tiny in-memory chain (round 3 with the real Round 3 Merkle root, hasEverJoined, balances, nonces, txs).
+//    tiny in-memory chain (round 3 by default; getRound(id) serves the root of the list the app stores for that
+//    round id in lib/round-leaves.ts ROUND_LISTS, so the mock stays valid whatever the live round is; hasEverJoined,
+//    balances, nonces, txs).
 //  - installMockWallet: an EIP-1193 provider (no keys) that can switch accounts, hold eth_sendTransaction
 //    (wallet popup still open), and forwards reads/sends to the mocked RPC.
 //  - FHE stand-in: window.__EXITFAIR_E2E__.fhe (only honoured by builds made with NEXT_PUBLIC_EXITFAIR_E2E=1,
@@ -10,10 +12,10 @@ import type { Page, Route } from "@playwright/test";
 import { decodeFunctionData, encodeErrorResult, encodeFunctionResult, getAddress, keccak256, parseAbi, toFunctionSelector, toHex, type Hex } from "viem";
 import { exitFairAbi } from "../lib/exitfair-abi";
 import { buildTree, leafOf } from "../lib/merkle";
-import { ROUND_LEAVES } from "../lib/round-leaves";
+import { ROUND_LEAVES, ROUND_LISTS } from "../lib/round-leaves";
 import { CUSDC_ADDRESS, EXITFAIR_ADDRESS } from "../lib/config";
 import record from "../lib/step2-record.json";
-import { RPC, RPCS } from "./helpers";
+import { JOIN_TEST_DEADLINE, RPC, RPCS } from "./helpers";
 
 /** Separate RPC the mock wallet forwards its reads to (so public RPC failures can be simulated independently). */
 export const WALLET_RPC = "https://wallet-rpc.test";
@@ -24,6 +26,26 @@ export const FAY = getAddress("0x4692A6D8eAd58ad8ef05B9DF8f7E28fA1B863E1d"); // 
 export const ELI = getAddress("0x0a5AD7269A07f338398f4f18cB644F37c3D2bE9C"); // listed, claim $1,000
 
 const ROOT = buildTree(ROUND_LEAVES.map((l) => leafOf(getAddress(l.address), l.claim))).root;
+/** Root of the list the app stores for round `id` (ROUND_LISTS), or the Round 4 root when none is stored. */
+export function storedRootOf(id: bigint): Hex {
+  const list = ROUND_LISTS[id.toString()];
+  return list?.length ? buildTree(list.map((l) => leafOf(getAddress(l.address), l.claim))).root : ROOT;
+}
+/** ExitFair getters that return a wallet's encrypted-value handles. */
+const HANDLE_GETTERS = new Set(["minBucketOf", "remainingClaimOf", "lastPayoutOf"]);
+const KNOWN_METHODS = new Set([
+  "eth_chainId",
+  "net_version",
+  "eth_blockNumber",
+  "eth_getBalance",
+  "eth_estimateGas",
+  "eth_gasPrice",
+  "eth_getTransactionCount",
+  "eth_sendTransaction",
+  "eth_getTransactionByHash",
+  "eth_getTransactionReceipt",
+  "eth_call",
+]);
 const observerAbi = parseAbi(["function observerCount() view returns (uint256)"]);
 const ZERO32 = ("0x" + "0".repeat(64)) as Hex;
 
@@ -65,10 +87,23 @@ export class MockChain {
   hits: Record<string, number> = {};
   /** eth_getBalance answer for every address (wei). */
   balance = 10n ** 18n;
-  /** Round deadline = now + this many seconds (negative = the deadline has passed). */
+  /** Round deadline = now + this many seconds (negative = the deadline has passed). Ignored when live.deadline is set. */
   deadlineOffsetSec = 86_400;
-  /** Live round overrides (Replay / Live round tests). Unset fields keep the defaults above (round 3, Open). */
-  live: { id?: bigint; state?: number; winningBucket?: number; settleCursor?: bigint; priceCapBucket?: number; merkleRoot?: Hex; addedBudget?: bigint; joins?: number } = {};
+  /**
+   * Live round overrides. Unset fields keep the defaults (round 3, Open, deadline from deadlineOffsetSec, merkleRoot =
+   * root of the list stored for that round id). deadline: fixed unix seconds (use with a pinned page clock).
+   */
+  live: { id?: bigint; state?: number; winningBucket?: number; settleCursor?: bigint; priceCapBucket?: number; merkleRoot?: Hex; addedBudget?: bigint; joins?: number; deadline?: bigint } = {};
+  /**
+   * Real-SDK mode (Join tests that encrypt / decrypt with the real Zama SDK): ExitFair round + list state stays
+   * mocked, but eth_calls to OTHER contracts (the Zama ACL / InputVerifier / KMSVerifier the SDK reads), ExitFair's
+   * handle getters for wallets the mock has as joined, and unknown read methods are forwarded to the real public
+   * RPCs; other cross-origin requests (the Zama relayer) go to the network instead of failing. Never forwards
+   * eth_sendTransaction / eth_sendRawTransaction (they stay mocked or refused).
+   */
+  forward = false;
+  /** participantList(i) indices read so far, in order. */
+  listIndices: number[] = [];
   /** participantList(i) / participantCount() answers when set (default: 6 participants from the Round 4 list). */
   participants: string[] | null = null;
   /** getRound(1) / getRound(2) answer the recorded two-round test (lib/step2-record.json) when true. */
@@ -215,6 +250,7 @@ export class MockChain {
         return enc(this.participants ? BigInt(this.participants.length) : 6n);
       case "participantList": {
         const i = Number((args as readonly bigint[])[0]);
+        this.listIndices.push(i);
         if (i >= people.length) throw new Error("mock: participantList index out of range");
         return enc(getAddress(people[i]));
       }
@@ -238,8 +274,8 @@ export class MockChain {
           });
         }
         return enc({
-          merkleRoot: this.live.merkleRoot ?? ROOT,
-          deadline: BigInt(Math.floor(Date.now() / 1000) + this.deadlineOffsetSec),
+          merkleRoot: this.live.merkleRoot ?? storedRootOf(id),
+          deadline: this.live.deadline ?? BigInt(Math.floor(Date.now() / 1000) + this.deadlineOffsetSec),
           addedBudget: this.live.addedBudget ?? 0n,
           priceCapBucket: this.live.priceCapBucket ?? 8,
           winningBucket: this.live.winningBucket ?? 0,
@@ -280,6 +316,47 @@ export class MockChain {
     }
   }
 
+  /** forward mode: true if this JSON-RPC request is answered by the real chain instead of the mock. */
+  private forwards(body: { method: string; params?: unknown[] }): boolean {
+    if (!this.forward) return false;
+    if (body.method === "eth_sendTransaction" || body.method === "eth_sendRawTransaction") return false;
+    if (!KNOWN_METHODS.has(body.method)) return true;
+    if (body.method !== "eth_call") return false;
+    const { to, data } = (body.params?.[0] ?? {}) as { to?: string; data?: Hex };
+    const t = (to ?? "").toLowerCase();
+    if (t !== EXITFAIR_ADDRESS.toLowerCase() && t !== CUSDC_ADDRESS.toLowerCase()) return true;
+    if (t !== EXITFAIR_ADDRESS.toLowerCase() || !data) return false;
+    try {
+      const { functionName, args } = decodeFunctionData({ abi: exitFairAbi, data });
+      return HANDLE_GETTERS.has(functionName) && this.joined.has(String((args as readonly unknown[])[0]).toLowerCase());
+    } catch {
+      return false;
+    }
+  }
+
+  /** Asks the real public RPCs (in fallback order) from the test process. */
+  private async real(body: { id: number; method: string; params?: unknown[] }) {
+    let last: unknown;
+    for (const url of RPCS) {
+      try {
+        const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return await r.json();
+      } catch (e) {
+        last = e;
+      }
+    }
+    return { jsonrpc: "2.0", id: body.id, error: { code: -32603, message: `real RPC failed: ${(last as Error)?.message}` } };
+  }
+
+  private async answerAny(body: { id: number; method: string; params?: unknown[] }) {
+    if (this.forwards(body)) {
+      this.methods.push(body.method);
+      return this.real(body);
+    }
+    return this.answer(body);
+  }
+
   /** Routes the public RPCs (+ the mock wallet's RPC) to this chain and answers every other external origin 503 (recorded). */
   async attach(page: Page) {
     const cors = { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
@@ -292,6 +369,7 @@ export class MockChain {
         const url = route.request().url();
         const host = hosts.find((h) => url.startsWith(h));
         if (!host) {
+          if (this.forward) return route.continue(); // real-SDK mode: the Zama relayer etc. are real
           this.external.push(url);
           return route.fulfill({ status: 503, headers: cors, body: "offline test" });
         }
@@ -308,11 +386,26 @@ export class MockChain {
           return route.fulfill({ status: 500, headers: cors, body: "Internal Server Error" });
         }
         const body = JSON.parse(raw);
-        const out = Array.isArray(body) ? body.map((b) => this.answer(b)) : this.answer(body);
+        const out = Array.isArray(body) ? await Promise.all(body.map((b) => this.answerAny(b))) : await this.answerAny(body);
         return route.fulfill({ status: 200, headers: cors, body: JSON.stringify(out) });
       },
     );
   }
+}
+
+/** Round id of the offline Join tests: Round 4, whose stored list (ROUND_LEAVES, FAY claim $1,500) gives the root. */
+export const JOIN_TEST_ROUND = 4n;
+
+/**
+ * MockChain for the Join screen tests: fixed round JOIN_TEST_ROUND, Open, fixed deadline JOIN_TEST_DEADLINE (pin the
+ * page clock with helpers.pinJoinClock), merkleRoot = root of the list the app stores for that round id.
+ * forward: real Zama SDK (see MockChain.forward).
+ */
+export function joinTestChain(opts: { joined?: string[]; forward?: boolean } = {}) {
+  const chain = new MockChain({ joined: opts.joined });
+  chain.live = { id: JOIN_TEST_ROUND, state: 1, deadline: JOIN_TEST_DEADLINE };
+  chain.forward = opts.forward ?? false;
+  return chain;
 }
 
 export type WalletOpts = {

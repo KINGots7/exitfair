@@ -4,7 +4,7 @@
 // Logic carried over from components/Spike.tsx (77b564e); only the UI around it changed.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Address, type Hex } from "viem";
-import { ROUND_LEAVES } from "@/lib/round-leaves";
+import { joinListFor } from "@/lib/round-leaves";
 import { leafOf, proofFromList, verifyProof } from "@/lib/merkle";
 import { classifySdkError, encryptMinBucket, errorText, loadSdkModules, resetSdk, userDecrypt } from "@/lib/fhe";
 import { isZeroHandle, pendingWatchDeps, readCapsuleHandles, sendJoinTx, type JoinPhase } from "@/lib/chain";
@@ -131,7 +131,8 @@ export function useJoinFlow() {
   // --- eligibility (Merkle proof computed in the browser, verified against the on-chain root)
   const eligibility: Eligibility = useMemo(() => {
     if (!account || !round) return { kind: "loading" };
-    const r = proofFromList(ROUND_LEAVES, account);
+    // The list stored for THIS round id (lib/round-leaves.ts ROUND_LISTS); none stored -> "no-list" (never guessed).
+    const r = proofFromList(joinListFor(round.id), account);
     if (r.status === "no-list") return { kind: "no-list" };
     if (r.listRoot.toLowerCase() !== round.merkleRoot.toLowerCase()) return { kind: "list-mismatch", listRoot: r.listRoot };
     if (r.status === "absent") return { kind: "not-listed" };

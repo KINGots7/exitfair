@@ -4,7 +4,7 @@
 //   Open + now <  deadline           -> "Open"              (joining allowed: join() needs block.timestamp < deadline)
 //   Open + now >= deadline           -> "Joining closed"    (waiting for closeRound())
 //   Closed                           -> "Finding the price" (winner computed encrypted, waiting for finalizePrice())
-//   Settling                         -> "Paying out"        (settleCursor of participantCount transfers sent)
+//   Settling                         -> "Paying out"        ("X of Y people processed": settleCursor of participantCount)
 //   Settled + winningBucket 1..8     -> "Finished"          ("Round price: X¢. Sales volume is private.")
 //   Settled + winningBucket 0        -> "No price this round" (finalizePrice(0): nobody is paid, budget rolls over)
 //   Cancelled                        -> "Cancelled"         (fewer than MIN_PARTICIPANTS at closeRound)
@@ -24,7 +24,7 @@ export type LiveStatus = {
   detail: string;
   /** "Round price: X¢. Sales volume is private." once the price is public, else null. */
   price: string | null;
-  /** Settling progress (transfers sent / participants), else null. */
+  /** Settling progress (people processed / participants), else null. */
   progress: { done: number; total: number } | null;
 };
 
@@ -48,14 +48,14 @@ export function liveStatus(r: LiveInput, nowSec: number): LiveStatus {
         key: "paying-out",
         label: "Paying out",
         title: `${n}: paying out`,
-        detail: `Everyone gets a transfer, some of them an encrypted zero. ${done} of ${total} transfers sent.`,
+        detail: `Payouts are being processed. Some of them are an encrypted zero, so nobody can tell who exited. ${done} of ${total} people processed.`,
         price: roundPriceText(r.winningBucket),
         progress: { done, total },
       };
     }
     case 4:
       return bucketCents(r.winningBucket)
-        ? { ...base, key: "finished", label: "Finished", title: `${n} is finished`, detail: "Every participant got a transfer.", price: roundPriceText(r.winningBucket) }
+        ? { ...base, key: "finished", label: "Finished", title: `${n} is finished`, detail: "Payouts are finished.", price: roundPriceText(r.winningBucket) }
         : {
             ...base,
             key: "no-price",
@@ -100,6 +100,25 @@ export function ageText(readAtMs: number, nowMs: number): string {
 export const PHONE_MAX_CAPSULES = 12;
 /** Capsules drawn at most on a wider screen. */
 export const WIDE_MAX_CAPSULES = 16;
+
+/** Most capsules in one row of the Live round scene: 4 on a phone, 6 on a wider screen. */
+export const PHONE_ROW_MAX = 4;
+export const WIDE_ROW_MAX = 6;
+
+/**
+ * Balanced rows for the Live round capsules, BACK row first. Up to 4 capsules: one row. More: as few rows as the
+ * row maximum allows (at least 2), sizes differ by at most 1 and the larger rows are always at the back.
+ * Phone: 5 = 3+2, 6 = 3+3, 7 = 4+3, 8 = 4+4, 12 = 4+4+4. Wider screen: same up to 8, 12 = 6+6, 16 = 6+5+5.
+ */
+export function capsuleRows(count: number, phone: boolean): number[] {
+  const n = Math.max(0, Math.floor(count));
+  if (n === 0) return [];
+  if (n <= 4) return [n];
+  const rows = Math.max(2, Math.ceil(n / (phone ? PHONE_ROW_MAX : WIDE_ROW_MAX)));
+  const base = Math.floor(n / rows);
+  const extra = n % rows;
+  return Array.from({ length: rows }, (_, i) => base + (i < extra ? 1 : 0));
+}
 
 export function capsuleSplit(count: number, phone: boolean): { drawn: number; more: number } {
   const max = phone ? PHONE_MAX_CAPSULES : WIDE_MAX_CAPSULES;

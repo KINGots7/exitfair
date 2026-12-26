@@ -54,7 +54,7 @@ describe("replay model matches the report", () => {
       "Five people seal their lowest price",
       "One price for everyone: 20¢",
       "Everyone gets a transfer",
-      "Round 2 opens at a new price: 35¢",
+      "Round 2 finds a new price: 35¢",
       "Everyone gets a transfer again",
     ]);
     expect(rep.steps[0].text).toContain(usd(BigInt(report.round1.open.addedBudget)));

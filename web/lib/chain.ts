@@ -202,17 +202,36 @@ export type LiveRoundView = {
   readAt: number;
 };
 
-/** The current round + every participant address (participantCount(), then participantList(0..count-1)). */
-export function readLiveRound(deps?: Partial<ReadDeps>): Promise<LiveRoundView> {
+/**
+ * Known participant addresses per contract. ExitFair.participantList is ONE append-only list for all rounds (join()
+ * only ever pushes), so a refresh only needs the indices it has not read yet.
+ */
+export type ParticipantCache = Map<string, { roundId: bigint; list: Address[] }>;
+const participantCache: ParticipantCache = new Map();
+
+/**
+ * The current round + every participant address: participantCount(), then participantList(i) only for the NEW
+ * indices (cached.length .. count-1). Falls back to reading every index when the count shrinks, the round id goes
+ * backwards or nothing is cached for this contract. The cache is updated only after the whole read succeeded.
+ */
+export function readLiveRound(deps?: Partial<ReadDeps>, cache: ParticipantCache = participantCache): Promise<LiveRoundView> {
+  const key = EXITFAIR_ADDRESS.toLowerCase();
   return readChain(async (client) => {
     const id = await client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "currentRoundId" });
     const [r, pc] = await Promise.all([
       client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "getRound", args: [id] }),
       client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "participantCount" }),
     ]);
-    const participants = (await Promise.all(
-      Array.from({ length: Number(pc) }, (_, i) => client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "participantList", args: [BigInt(i)] })),
+    const count = Number(pc);
+    const known = cache.get(key);
+    const reuse = known && known.list.length <= count && id >= known.roundId ? known.list : [];
+    const fresh = (await Promise.all(
+      Array.from({ length: count - reuse.length }, (_, j) =>
+        client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "participantList", args: [BigInt(reuse.length + j)] }),
+      ),
     )) as Address[];
+    const participants = [...reuse, ...fresh];
+    cache.set(key, { roundId: id, list: participants });
     return {
       id,
       merkleRoot: r.merkleRoot,

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLiveRound } from "@/hooks/useLiveRound";
 import { useScene } from "@/hooks/useScene";
-import { ageText, capsuleSplit, countdown, liveStatus } from "@/lib/live-round";
+import { ageText, capsuleRows, capsuleSplit, countdown, liveStatus } from "@/lib/live-round";
 import { verifiedClaim, verifyRoundList } from "@/lib/round-lists";
 import { formatClaim, formatUsdc, priceLabel } from "@/lib/format";
 import { countWord } from "@/lib/replay";
@@ -79,32 +79,40 @@ function RoundScreen({ r, now, phone, active, error, loading, retry }: { r: Live
   const st = liveStatus(r, Math.floor(now / 1000));
   const count = r.participants.length;
   const { drawn, more } = capsuleSplit(count, phone);
+  // Balanced rows, back row first (7 = 4 + 3). Recomputed when the screen turns (phone <-> wide rule) and the scene
+  // refits the rows to the canvas on every resize.
+  const rows = capsuleRows(drawn, phone);
+  const rowsKey = rows.join(",");
   const list = verifyRoundList(r.id, r.merkleRoot);
   const host = useRef<HTMLDivElement>(null);
   const priceBucket = st.price ? r.winningBucket : 0;
-  const latest = useRef({ drawn, phone, priceBucket });
-  latest.current = { drawn, phone, priceBucket };
+  const latest = useRef({ drawn, rows, priceBucket });
+  latest.current = { drawn, rows, priceBucket };
+  const [settled, setSettled] = useState(false);
 
   const setup = useCallback((api: SceneApi) => {
     const l = latest.current;
-    api.people("round", Array.from({ length: l.drawn }, () => "?"), l.phone ? 6 : 8);
+    api.onSettle = setSettled;
+    api.people("round", Array.from({ length: l.drawn }, () => "?"), l.rows);
     api.win(l.priceBucket);
   }, []);
   const { api, status, calm } = useScene(host, "round", active, setup);
 
-  // Capsules change only when the number drawn changes (a refresh with the same people redraws nothing).
-  const shown = useRef(-1);
+  // Capsules change only when the number drawn or the row arrangement changes (a refresh with the same people
+  // redraws nothing).
+  const shown = useRef("");
   useEffect(() => {
     if (!api) return;
-    if (shown.current === -1) {
-      shown.current = drawn;
+    const key = `${drawn}|${rowsKey}`;
+    if (shown.current === "") {
+      shown.current = key;
       api.drop("round");
       return;
     }
-    if (shown.current === drawn) return;
-    shown.current = drawn;
-    api.people("round", Array.from({ length: drawn }, () => "?"), phone ? 6 : 8);
-  }, [api, drawn, phone]);
+    if (shown.current === key) return;
+    shown.current = key;
+    api.people("round", Array.from({ length: drawn }, () => "?"), latest.current.rows);
+  }, [api, drawn, rowsKey]);
   useEffect(() => {
     api?.win(priceBucket);
   }, [api, priceBucket]);
@@ -146,39 +154,45 @@ function RoundScreen({ r, now, phone, active, error, loading, retry }: { r: Live
               <div
                 className="prog"
                 role="progressbar"
-                aria-label="Transfers sent"
+                aria-label="People processed"
                 aria-valuemin={0}
                 aria-valuemax={st.progress.total}
                 aria-valuenow={st.progress.done}
-                aria-valuetext={`${st.progress.done} of ${st.progress.total} transfers sent`}
+                aria-valuetext={`${st.progress.done} of ${st.progress.total} people processed`}
               >
                 <i style={{ width: `${st.progress.total ? (100 * st.progress.done) / st.progress.total : 0}%` }} />
               </div>
               <p>
-                {st.progress.done} of {st.progress.total} transfers sent
+                {st.progress.done} of {st.progress.total} people processed
               </p>
             </div>
           )}
         </div>
         <div
-          className={`scene${status === "3d" ? "" : " flat"}${status === "fallback" ? " nogl" : ""}`}
+          className={`scene live${status === "3d" ? "" : " flat"}${status === "fallback" ? " nogl" : ""}`}
           ref={host}
           data-testid="live-scene"
           data-scene={status}
           data-paused={active ? "false" : "true"}
           data-calm={calm ? "true" : "false"}
           data-drawn={drawn}
+          data-rows={rowsKey}
+          data-settled={status === "3d" ? (settled || drawn === 0 ? "true" : "false") : status === "fallback" ? "true" : "false"}
           role="img"
           aria-label={`${capsWord(count)}. Every capsule looks the same.`}
         >
           {status !== "3d" && drawn > 0 && (
-            <ul className="mini" aria-hidden="true">
-              {Array.from({ length: drawn }, (_, i) => (
-                <li key={i}>
-                  <MiniCapsule />
-                </li>
+            <div className="mini" aria-hidden="true">
+              {rows.map((n, ri) => (
+                <ul key={ri} data-row={ri}>
+                  {Array.from({ length: n }, (_, i) => (
+                    <li key={i}>
+                      <MiniCapsule />
+                    </li>
+                  ))}
+                </ul>
               ))}
-            </ul>
+            </div>
           )}
         </div>
         <p className="more" data-testid="live-more">
@@ -187,7 +201,11 @@ function RoundScreen({ r, now, phone, active, error, loading, retry }: { r: Live
         <div className="cap">
           <h2 data-testid="live-capsules">{capsWord(count)}</h2>
           <p>
-            The fund will pay up to {priceLabel(r.priceCapBucket)} per $1.{" "}
+            {st.price || st.key === "no-price" || st.key === "cancelled" ? (
+              <span data-testid="live-limit">The fund&apos;s limit was {priceLabel(r.priceCapBucket)} per $1. </span>
+            ) : (
+              <span data-testid="live-limit">The fund will pay up to {priceLabel(r.priceCapBucket)} per $1. </span>
+            )}
             {st.price || st.key === "no-price" ? "Sales volume stays private." : "The price appears after the round closes. Sales volume stays private."}
           </p>
           <p className="stepn" data-testid="live-age" aria-live="off">

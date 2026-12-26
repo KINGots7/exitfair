@@ -121,7 +121,7 @@ export function buildReplay(r: Step2Record = RECORD) {
       txs: settle1.map((s, i) => ({ label: settle1.length > 1 ? `Round 1 transfers (${i + 1})` : "Round 1 transfers", hash: s.tx as Hex, block: s.block })),
     },
     {
-      title: `Round 2 opens at a new price: ${p2}`,
+      title: `Round 2 finds a new price: ${p2}`,
       text: `The fund adds ${formatUsdc(add2)}. Nobody submits again, because every sealed price carries over.`,
       round: 2,
       bucket: w2,

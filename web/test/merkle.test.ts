@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getAddress, type Address, type Hex } from "viem";
 import { buildTree, leafOf, proofFromList, verifyProof } from "@/lib/merkle";
-import { ROUND_LEAVES, ROUND_LEAVES_ROUND_ID } from "@/lib/round-leaves";
+import { ROUND_LEAVES, ROUND_LEAVES_ROUND_ID, ROUND_LISTS } from "@/lib/round-leaves";
 
 type Leaf = { address: Address; claim: bigint };
 
@@ -156,5 +156,35 @@ describe("live ROUND_LEAVES (lib/round-leaves.ts)", () => {
     const r = proofFromList(ROUND_LEAVES, GUS);
     expect(r.status).toBe("found");
     if (r.status === "found") expect(r.claim).toBe(15_000_000n);
+  });
+});
+
+/** FIXED Round 5 test data (prepared, not opened on chain): Round 4 list + one more person, claim $1,500. */
+const EIGHTH: Address = "0xFc9a6beaB775d1FBA9b6966F9346162ea2C2FbeE";
+const ROUND5_LEAVES: ReadonlyArray<Leaf> = [...ROUND4_LEAVES, { address: EIGHTH, claim: 15000000n }];
+const ROUND5_ROOT: Hex = "0xb1a748fcc4192b71ee4089bffa12d42ae0365c493d9510b4d7ad16d7b3aa6928";
+
+describe("Round 5 Merkle list (ROUND_LISTS['5'])", () => {
+  it("fixed data rebuilds the exact 8-leaf root", () => {
+    expect(ROUND5_LEAVES).toHaveLength(8);
+    expect(rootOf(ROUND5_LEAVES)).toBe(ROUND5_ROOT);
+  });
+  it("the stored list equals the fixed data (order and claims) and rebuilds the same root", () => {
+    expect(ROUND_LISTS["5"].map((l) => [getAddress(l.address), l.claim])).toEqual(ROUND5_LEAVES.map((l) => [getAddress(l.address), l.claim]));
+    expect(rootOf(ROUND_LISTS["5"])).toBe(ROUND5_ROOT);
+  });
+  it("every Round 5 wallet gets a proof that verifies against the Round 5 root, and not against Round 4's", () => {
+    for (const l of ROUND5_LEAVES) {
+      const r = proofFromList(ROUND_LISTS["5"], l.address);
+      if (r.status !== "found") throw new Error(`${l.address} not found`);
+      expect(r.claim).toBe(l.claim);
+      expect(verifyProof(r.proof, ROUND5_ROOT, leafOf(l.address, l.claim))).toBe(true);
+      expect(verifyProof(r.proof, ROUND4_ROOT, leafOf(l.address, l.claim))).toBe(false);
+    }
+  });
+  it("Rounds 3 and 4 lists and roots are unchanged", () => {
+    expect(rootOf(ROUND_LISTS["3"])).toBe(ROUND3_ROOT);
+    expect(rootOf(ROUND_LISTS["4"])).toBe(ROUND4_ROOT);
+    expect(proofFromList(ROUND_LISTS["4"], EIGHTH).status).toBe("absent");
   });
 });

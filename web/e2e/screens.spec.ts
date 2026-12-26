@@ -1,5 +1,17 @@
-import { expect, test } from "@playwright/test";
-import { checkLayout, connect, fakeWallet, FAY, pinClockBeforeDeadline, presentLiveRoundAsOpen, randomAddress, RPCS, waitForRound, watchConsole } from "./helpers";
+import { expect, test, type Page } from "@playwright/test";
+import { checkLayout, connect, fakeWallet, FAY, pinJoinClock, randomAddress, RPCS, waitForRound, watchConsole } from "./helpers";
+import { joinTestChain, type MockChain } from "./mocks";
+
+/**
+ * Join screens run on MockChain (fixed Open Round 4, fixed deadline, stored Round 4 list root, pinned clock), so they
+ * never depend on the live round. forward = real Zama SDK for the decrypt screen.
+ */
+async function joinPage(page: Page, opts: { joined?: string[]; forward?: boolean } = {}): Promise<MockChain> {
+  const chain = joinTestChain(opts);
+  await chain.attach(page);
+  await pinJoinClock(page);
+  return chain;
+}
 
 const VIEWPORTS = [
   { name: "360", width: 360, height: 800 },
@@ -12,6 +24,7 @@ for (const vp of VIEWPORTS) {
 
     test("join: no wallet", async ({ page }) => {
       const errors = watchConsole(page);
+      await joinPage(page);
       await page.goto("/#join"); // Replay is the home page now; Join is #join
       await waitForRound(page);
       const err = page.getByTestId("error-message");
@@ -35,6 +48,7 @@ for (const vp of VIEWPORTS) {
 
     test("join: wrong network (chain 0x38)", async ({ page }) => {
       const errors = watchConsole(page);
+      await joinPage(page);
       await fakeWallet(page, { address: FAY, chainId: "0x38", switchable: true });
       await page.goto("/#join");
       await waitForRound(page);
@@ -52,9 +66,8 @@ for (const vp of VIEWPORTS) {
 
     test("join: not on the list (random address)", async ({ page }) => {
       const errors = watchConsole(page);
+      await joinPage(page);
       await fakeWallet(page, { address: randomAddress() });
-      await presentLiveRoundAsOpen(page); // live Round 4 is Settled now; show it as Open for these pre-join screens
-      await pinClockBeforeDeadline(page); // live Round 4 deadline has passed; exercise the pre-deadline screens
       await page.goto("/#join");
       await waitForRound(page);
       await connect(page);
@@ -68,8 +81,23 @@ for (const vp of VIEWPORTS) {
       expect(errors).toEqual([]);
     });
 
+    test("join: listed wallet without test BNB sees no gas", async ({ page }) => {
+      const errors = watchConsole(page);
+      const chain = await joinPage(page);
+      chain.balance = 0n;
+      await fakeWallet(page, { address: FAY });
+      await page.goto("/#join");
+      await waitForRound(page);
+      await connect(page);
+      await expect(page.locator('[data-testid="eligibility"] [data-state]')).toHaveAttribute("data-state", "listed");
+      await expect(page.getByTestId("error-message")).toHaveAttribute("data-kind", "no-gas");
+      await checkLayout(page);
+      expect(errors).toEqual([]);
+    });
+
     test("join: already joined goes straight to the capsule", async ({ page }) => {
       const errors = watchConsole(page);
+      await joinPage(page, { joined: [FAY] });
       await fakeWallet(page, { address: FAY });
       await page.goto("/#join");
       await waitForRound(page);
@@ -84,6 +112,8 @@ for (const vp of VIEWPORTS) {
 
     test("join: signature refused keeps the capsule sealed", async ({ page }) => {
       const errors = watchConsole(page);
+      // FAY joined in the mock; her real handles + the SDK's reads come from the real chain (forward mode).
+      await joinPage(page, { joined: [FAY], forward: true });
       await fakeWallet(page, { address: FAY }); // refuses eth_signTypedData_v4 with 4001
       await page.goto("/#join");
       await waitForRound(page);
