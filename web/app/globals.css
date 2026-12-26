@@ -29,7 +29,8 @@ nav a[aria-current]{background:var(--ink);color:#fff}
 .hero h1{max-width:20ch;margin:auto}.hero .lead{font-size:18px;max-width:54ch;margin:14px auto 0}.hero .lead.small{font-size:16px;color:var(--soft)}
 .ctl{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:22px}
 
-.scene{position:relative;height:clamp(300px,48vw,520px);margin-top:4px}
+/* Painting is clipped to the scene so nothing drawn inside it (pod labels, canvas) can show outside it. */
+.scene{position:relative;height:clamp(300px,48vw,520px);margin-top:4px;overflow:hidden;contain:paint}
 .scene canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .flatcap{position:absolute;inset:0;margin:auto;width:min(70%,260px);height:100%}
 
@@ -90,7 +91,7 @@ footer a{display:inline-flex;align-items:center;min-height:44px}
 .pod{position:absolute;left:0;top:0;border:0;background:none;padding:4px 6px;min-width:58px;min-height:48px;border-radius:14px;line-height:1.15;translate:-50% 0;font-weight:750;font-size:clamp(15px,1.7vw,19px)}
 .pod small{display:block;font-weight:500;font-size:14px}.pod[aria-pressed=true]{background:#fff}
 .scene.flat{display:flex;justify-content:center;align-items:center;align-content:center;flex-wrap:wrap;gap:4px 8px;padding:20px 10px}
-.scene.flat .pod{position:static;translate:none}
+.scene.flat .pod{position:static;translate:none;transform:none!important}
 .scene.nogl{height:auto;min-height:160px}
 .cap{max-width:640px;margin:8px auto 0;padding-inline:20px}.cap p{margin-top:8px;min-height:3em}.cap .stepn{min-height:0;font-size:15px;color:var(--soft);margin-top:4px}
 .dots{display:flex;gap:7px;justify-content:center;margin-top:16px}.dots i{width:9px;height:9px;border-radius:5px;background:#1011123d;transition:width .35s var(--ease),background .3s}.dots .on{width:30px;background:var(--deep)}

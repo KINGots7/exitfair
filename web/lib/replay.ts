@@ -11,7 +11,7 @@ export const RECORD: Step2Record = record;
 
 export type ReplayPerson = {
   key: string; // "victim_ada"
-  name: string; // "Ada"
+  name: string; // display name, "Ava" (DISPLAY_NAMES)
   address: Address;
   claim: bigint; // $0.0001 units
   bucket: number; // recorded lowest price bucket (0 = never exit)
@@ -37,6 +37,18 @@ export type ReplayStep = {
   /** Rounds settled so far, counting this step. */
   settled: 0 | 1 | 2;
   txs: TxLink[];
+};
+
+/**
+ * Display names for the recorded test wallets (display only: the record, its keys, addresses and numbers are
+ * unchanged). The names are made up.
+ */
+export const DISPLAY_NAMES: Record<string, string> = {
+  victim_ada: "Ava",
+  victim_ben: "Ben",
+  victim_chi: "Cole",
+  victim_dee: "Drew",
+  victim_eli: "Emma",
 };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -67,7 +79,7 @@ export function buildReplay(r: Step2Record = RECORD) {
     const claimAfter1 = c1 > 0n ? claim - payout1 / c1 : claim;
     return {
       key: k,
-      name: cap(k.replace(/^victim_/, "")),
+      name: DISPLAY_NAMES[k] ?? cap(k.replace(/^victim_/, "")),
       address: leaf.address as Address,
       claim,
       bucket: Number(j.bucket),

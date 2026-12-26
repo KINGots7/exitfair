@@ -20,6 +20,11 @@ import { useJoinFlow } from "@/hooks/useJoinFlow";
 import CapsuleStage from "./CapsuleStage";
 import ErrorBox from "./ErrorBox";
 
+/** Helper under the encryption timer (no progress bar: the real time is unknown). After ENC_SLOW_S it changes. */
+export const ENC_HELP_TEXT = "This can take up to a minute on a phone. Keep this page open.";
+export const ENC_SLOW_TEXT = "Still working. Your price has not been sent.";
+export const ENC_SLOW_S = 60;
+
 /** Phone: mobile user agent or a narrow viewport. */
 const isMobile = () =>
   typeof navigator !== "undefined" &&
@@ -163,6 +168,7 @@ export default function JoinPanel({ active = true }: { active?: boolean }) {
 
   const listedClaim = eligibility.kind === "listed" ? eligibility.claim : null;
   const encState = f.encrypting ? "running" : f.encryptionValid ? "done" : f.encrypted ? "stale" : "idle";
+  const encSecs = f.encStartedAt ? Math.max(0, Math.floor((Date.now() - f.encStartedAt) / 1000)) : 0;
   const joinState = f.joining ?? (f.pending ? "pending" : f.joinRes?.status) ?? "idle";
 
   const txHashShown = f.pending?.hash ?? f.joinRes?.hash;
@@ -345,11 +351,16 @@ export default function JoinPanel({ active = true }: { active?: boolean }) {
                   </button>
                 </div>
                 <p className="st" data-testid="encrypt-status" data-state={encState} aria-live="polite">
-                  {encState === "running" && `Encrypting in this browser… ${f.encStartedAt ? Math.floor((Date.now() - f.encStartedAt) / 1000) : 0} s`}
+                  {encState === "running" && `Encrypting in this browser… ${encSecs} s`}
                   {encState === "done" && f.encrypted && `Sealed in this browser in ${(f.encrypted.ms / 1000).toFixed(1)} s.`}
                   {encState === "stale" && "Your price or wallet changed. Seal again."}
                   {encState === "idle" && (f.sdkStatus === "ready" ? "Not sealed yet." : f.sdkStatus === "loading" ? "Getting the encryption tools ready…" : "The encryption tools did not load.")}
                 </p>
+                {encState === "running" && (
+                  <p className="st" data-testid="encrypt-help" data-slow={encSecs >= ENC_SLOW_S ? "true" : "false"} aria-live="polite">
+                    {encSecs >= ENC_SLOW_S ? ENC_SLOW_TEXT : ENC_HELP_TEXT}
+                  </p>
+                )}
               </>
             )}
 

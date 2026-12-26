@@ -11,7 +11,8 @@ test.skip(!!process.env.BASE_URL, "needs the local e2e build (NEXT_PUBLIC_EXITFA
 
 const REPORT = JSON.parse(readFileSync(join(__dirname, "../../reports/bsc-testnet-step2.json"), "utf8"));
 const NAMES = Object.keys(REPORT.merkle.leaves) as string[];
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+// Display names shown in the Replay (written out here, not imported, so the test checks lib/replay.ts DISPLAY_NAMES).
+const SHOWN: Record<string, string> = { victim_ada: "Ava", victim_ben: "Ben", victim_chi: "Cole", victim_dee: "Drew", victim_eli: "Emma" };
 const usd = (base: bigint) => {
   const w = base / 1_000_000n,
     f = (base % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "");
@@ -103,11 +104,43 @@ test.describe("Replay", () => {
     await installMockWallet(page);
     await page.goto("/");
     await expect(page.getByTestId("replay-source")).toHaveAttribute("data-status", /live|differs|saved/, { timeout: 30_000 });
-    await page.getByTestId("replay-person-ada").click();
+    await page.getByTestId("replay-person-ava").click();
     for (let i = 0; i < 4; i++) await page.getByTestId("replay-next").click();
     await page.waitForTimeout(500);
     const calls = await fw.calls(page);
     expect(calls.filter((c) => POPUP_METHODS.includes(c)), "wallet popup methods").toEqual([]);
+    await finish(errors, chain);
+  });
+
+  test("display names only: Ava, Ben, Cole, Drew, Emma; no old name in text, aria-labels or test ids on any step", async ({ page }) => {
+    const chain = new MockChain();
+    chain.history = true;
+    const errors = await start(page, chain);
+    await page.goto("/#replay");
+    await expect(page.getByTestId("replay-source")).toHaveAttribute("data-status", /live|differs|saved/, { timeout: 30_000 });
+    await expect(page.getByTestId("replay-test-wallets")).toContainText("The names are made up.");
+    const OLD = /\b(Ada|Chi|Dee|Eli)\b/i;
+    const scan = () =>
+      page.getByTestId("replay-view").evaluate((root) => ({
+        text: (root as HTMLElement).innerText,
+        aria: [root, ...root.querySelectorAll("*")].flatMap((e) => [e.getAttribute("aria-label") ?? "", e.getAttribute("data-testid") ?? "", e.getAttribute("title") ?? "", e.getAttribute("alt") ?? ""]).filter(Boolean),
+      }));
+    const pickers = ["outsider", ...Object.values(SHOWN).map((n) => n.toLowerCase())];
+    for (let s = 0; s < 5; s++) {
+      if (s) await page.getByTestId("replay-next").click();
+      await expect(page.getByTestId("replay-stepn")).toHaveText(`Step ${s + 1} of 5`);
+      for (const who of pickers) {
+        await page.getByTestId(`replay-pick-${who}`).click();
+        const { text, aria } = await scan();
+        expect(text.match(OLD), `step ${s + 1}, ${who}: visible text`).toBeNull();
+        expect(aria.filter((a) => OLD.test(a)), `step ${s + 1}, ${who}: aria-label / test id`).toEqual([]);
+        for (const n of Object.values(SHOWN)) {
+          await expect(page.getByTestId(`replay-person-${n.toLowerCase()}`)).toHaveAttribute("aria-label", new RegExp(`^${n}, claim \\$`));
+          await expect(page.getByTestId(`replay-pick-${n.toLowerCase()}`)).toHaveText(n);
+        }
+        if (who !== "outsider") await expect(page.getByTestId("replay-private-title")).toHaveText(`What only ${who[0].toUpperCase()}${who.slice(1)} sees`);
+      }
+    }
     await finish(errors, chain);
   });
 
@@ -142,7 +175,7 @@ test.describe("Replay", () => {
 
     // People: names and claims from the report.
     for (const n of NAMES) {
-      const name = cap(n.replace("victim_", ""));
+      const name = SHOWN[n];
       await expect(page.getByTestId(`replay-person-${name.toLowerCase()}`)).toContainText(name + claimUsd(BigInt(REPORT.merkle.leaves[n].claimSize)));
     }
 
@@ -158,9 +191,13 @@ test.describe("Replay", () => {
       expect(pub["Amounts and who exited"]).toBe("encrypted");
       const hrefs = await page.getByTestId("replay-txs").locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
       expect(hrefs).toEqual(stepTxs[s].map((t: string) => EXPLORER_TX + t));
+      if (s === 0) {
+        const labels = await page.getByTestId("replay-txs").locator("a").allTextContents();
+        expect(labels.slice(1).map((l) => l.replace(/ · block .*/, ""))).toEqual(NAMES.map((n) => `${SHOWN[n]} joins`));
+      }
 
       for (const [i, n] of NAMES.entries()) {
-        const name = cap(n.replace("victim_", ""));
+        const name = SHOWN[n];
         const pod = page.getByTestId(`replay-person-${name.toLowerCase()}`);
         await pod.focus();
         await page.keyboard.press(i % 2 ? " " : "Enter"); // Enter and Space both select
@@ -353,14 +390,14 @@ for (const view of ["replay", "round"] as const)
     await page.goto(`/#${view}`);
     if (view === "replay") {
       await expect(page.getByTestId("replay-source")).toHaveAttribute("data-status", /live|differs/, { timeout: 30_000 });
-      await page.getByTestId("replay-person-chi").click();
+      await page.getByTestId("replay-person-cole").click();
       for (let i = 0; i < 4; i++) await page.getByTestId("replay-next").click();
     } else await expect(page.getByTestId("live-more")).toHaveText("+18 more", { timeout: 30_000 });
     await checkLayout(page);
     expect(await cutOff(page, `[data-testid=${view === "replay" ? "replay-view" : "live-view"}]`)).toEqual([]);
     // Keyboard: Tab (from the first link on the page) reaches the main controls with a visible focus ring.
     await page.getByRole("link", { name: "ExitFair home" }).focus();
-    const want = view === "replay" ? ["replay-person-ada", "replay-play", "replay-pick-eli"] : ["nav-join"];
+    const want = view === "replay" ? ["replay-person-ava", "replay-play", "replay-pick-emma"] : ["nav-join"];
     const reached = new Set<string>();
     for (let i = 0; i < 40 && reached.size < want.length; i++) {
       await page.keyboard.press("Tab");

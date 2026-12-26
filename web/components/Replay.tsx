@@ -3,7 +3,7 @@
 // Numbers, addresses, blocks and tx links: lib/replay.ts (from reports/bsc-testnet-step2.json). Public facts are
 // confirmed live from chain (lib/rpc.ts public RPC fallback); if every RPC fails the saved record is shown, labelled
 // "Saved from chain" with its blocks and tx links, and the replay still plays.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EXPLORER } from "@/lib/config";
 import { buildReplay, countWord, personCoin, privateRows, publicRows, HIDDEN_KEYS, type Row } from "@/lib/replay";
 import { verifyRoundList } from "@/lib/round-lists";
@@ -29,7 +29,17 @@ export default function Replay({ active }: { active: boolean }) {
 
   const setup = useCallback((api: SceneApi) => {
     api.people("replay", REP.people.map(personCoin));
+    // Pods are moved only in 3D mode. While .scene still has class "flat" (attach() runs before React re-renders
+    // the scene as 3D) the pods are position: static, so a transform would draw the labels shifted; iOS Safari /
+    // MetaMask then left a ghost copy over "Step 1 of 5". Until then any inline transform is cleared.
     api.place = () => {
+      const flat = !host.current || host.current.classList.contains("flat");
+      if (flat) {
+        pods.current.forEach((el) => {
+          if (el && el.style.transform) el.style.transform = "";
+        });
+        return;
+      }
       const spots = api.spots("replay");
       spots.forEach(([x, y], i) => {
         const el = pods.current[i];
@@ -46,6 +56,11 @@ export default function Replay({ active }: { active: boolean }) {
     REP.people.forEach((p, i) => api.open("replay", i, i === w, personCoin(p)));
   }, []);
   const { api, status, calm } = useScene(host, "replay", active, setup);
+  // As soon as React has rendered the scene without "flat", place the pods before the browser paints (otherwise they
+  // would sit at the top-left corner for a frame; reduced motion may draw no further frame at all).
+  useLayoutEffect(() => {
+    if (api && status === "3d") api.place?.();
+  }, [api, status]);
 
   // Stairs + ball follow the step (design: hop up the ladder to the round price, then pay out).
   const run = useRef(0);
@@ -224,7 +239,7 @@ export default function Replay({ active }: { active: boolean }) {
           <div className="foot">
             <p data-testid="replay-test-wallets">
               Recorded on BSC testnet on {REP.date} with {countWord(REP.people.length)} test wallets. These are test wallets, so their private values can be
-              shown here. A real participant&apos;s values stay encrypted.
+              shown here. A real participant&apos;s values stay encrypted. The names are made up.
             </p>
             <p>This step on BscScan:</p>
             <ul className="txs" data-testid="replay-txs">

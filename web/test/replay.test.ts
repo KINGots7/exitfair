@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import record from "@/lib/step2-record.json";
-import { buildReplay, compareFacts, privateRows, publicRows } from "@/lib/replay";
+import { buildReplay, compareFacts, DISPLAY_NAMES, privateRows, publicRows } from "@/lib/replay";
 
 const report = JSON.parse(readFileSync(fileURLToPath(new URL("../../reports/bsc-testnet-step2.json", import.meta.url)), "utf8"));
 const rep = buildReplay();
@@ -123,5 +123,47 @@ describe("replay model matches the report", () => {
     live.rounds[2].winningBucket = 6;
     live.participants[0] = "0x000000000000000000000000000000000000dEaD";
     expect(compareFacts(rep.facts, live)).toEqual(["Round 2 price", "participants"]);
+  });
+});
+
+describe("Replay display names (display only)", () => {
+  // Written out here so a wrong entry in lib/replay.ts DISPLAY_NAMES is caught.
+  const want: [string, string][] = [
+    ["Ava", "victim_ada"],
+    ["Ben", "victim_ben"],
+    ["Cole", "victim_chi"],
+    ["Drew", "victim_dee"],
+    ["Emma", "victim_eli"],
+  ];
+
+  it("the map is exactly the five recorded wallets", () => {
+    expect(DISPLAY_NAMES).toEqual(Object.fromEntries(want.map(([d, k]) => [k, d])));
+    expect(rep.people.map((p) => p.name)).toEqual(["Ava", "Ben", "Cole", "Drew", "Emma"]);
+  });
+
+  it.each(want)("%s is %s: address, claim, price and payouts from the report", (display, key) => {
+    const p = rep.people.find((x) => x.name === display)!;
+    expect(p).toBeDefined();
+    expect(p.key).toBe(key);
+    expect(p.address).toBe(report.merkle.leaves[key].address);
+    expect(p.claim).toBe(BigInt(report.merkle.leaves[key].claimSize));
+    expect(p.bucket).toBe(Number(report.joins[key].bucket));
+    expect(p.joinTx).toBe(report.joins[key].tx);
+    expect(p.payout1).toBe(BigInt(report.round1.lastPayout[key]));
+    expect(p.payout2).toBe(BigInt(report.round2.lastPayout[key]));
+    expect(p.claimAfter2).toBe(BigInt(report.round2.remainingClaim[key]));
+    const i = rep.people.indexOf(p);
+    const rows = Object.fromEntries(privateRows(rep, 4, i).map((r) => [r.k, r.v]));
+    expect(rows["Received in total"]).toBe(usd(BigInt(report.round2.balancesAfter[key])));
+    expect(rep.steps[0].txs.find((t) => t.label === `${display} joins`)?.hash).toBe(report.joins[key].tx);
+  });
+
+  it("no old name is used anywhere in the replay data shown to people", () => {
+    const shown = JSON.stringify({ steps: rep.steps, names: rep.people.map((p) => p.name) });
+    for (const old of ["Ada", "Chi", "Dee", "Eli"]) expect(shown).not.toMatch(new RegExp(`\\b${old}\\b`));
+  });
+
+  it("the saved record is unchanged (keys are still victim_*)", () => {
+    expect(Object.keys(record.merkle.leaves)).toEqual(want.map(([, k]) => k));
   });
 });

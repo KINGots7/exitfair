@@ -17,6 +17,7 @@ Next.js 16 app (App Router, TypeScript) for ExitFair on BSC Testnet (97). It use
 - Every number, address, block and tx link comes from `reports/bsc-testnet-step2.json`. `scripts/extract-replay-record.mjs` copies the needed public fields verbatim into `lib/step2-record.json`; `test/replay.test.ts` fails if that copy ever drifts from the report. `lib/replay.ts` builds the steps and rows from it.
 - Public facts are read live when the Replay is first shown, through the public RPC fallback (`lib/rpc.ts`): `getRound(1)`, `getRound(2)` and `participantList(0..4)`. If they match the record the page says "Checked live on BSC testnet". If every RPC fails (or the chain differs), the page shows the record labelled **"Saved from chain"** with its block range and tx links, and the replay still plays.
 - No wallet is needed. The Replay never asks a wallet for anything (no `eth_requestAccounts`, no popup).
+- Display names (made up, display only; `DISPLAY_NAMES` in `lib/replay.ts`): Ava = victim_ada, Ben = victim_ben, Cole = victim_chi, Drew = victim_dee, Emma = victim_eli.
 - Wording follows the design; where the design file's sample data differed from the report, the report wins.
 
 ### Live round
