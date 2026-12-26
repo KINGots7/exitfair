@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { EXITFAIR_ADDRESS } from "@/lib/config";
 import JoinPanel from "./JoinPanel";
 import Honesty from "./Honesty";
+import Replay from "./Replay";
+import LiveRound from "./LiveRound";
 
 type View = "replay" | "join" | "round";
 const VIEWS: { id: View; label: string }[] = [
@@ -11,28 +13,35 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "round", label: "Live round" },
 ];
 
-/** Part 1 ships the real Join screen. Replay and Live round come in the next build. Default view: Join. */
-const viewFromHash = (h: string): View => (h === "#replay" ? "replay" : h === "#round" ? "round" : "join");
+/** Home (no hash, or #replay) is the Replay. #join and #round open Join and Live round. */
+const viewFromHash = (h: string): View => (h === "#join" ? "join" : h === "#round" ? "round" : "replay");
 
 export default function App() {
-  const [view, setView] = useState<View>("join");
+  /** null until the hash has been read in the browser: the server render shows the home page (Replay), but no tab
+   *  is active yet, so a direct #join or #round load never starts the Replay's chain check or 3D scene. */
+  const [view, setView] = useState<View | null>(null);
+  /** Live round mounts the first time it is shown, then stays mounted (hidden + inert) like Join. Replay (home) is
+   *  always mounted; its chain check and 3D scene only start once it is shown. */
+  const [seen, setSeen] = useState<Record<View, boolean>>({ replay: true, join: true, round: false });
   useEffect(() => {
     const route = () => {
-      setView(viewFromHash(window.location.hash));
+      const v = viewFromHash(window.location.hash);
+      setView(v);
+      setSeen((s) => (s[v] ? s : { ...s, [v]: true }));
     };
     route();
     window.addEventListener("hashchange", route);
     return () => window.removeEventListener("hashchange", route);
   }, []);
   useEffect(() => {
-    document.title = `ExitFair · ${VIEWS.find((v) => v.id === view)!.label}`;
+    if (view) document.title = `ExitFair · ${VIEWS.find((v) => v.id === view)!.label}`;
   }, [view]);
 
   return (
     <>
       <header>
         <div className="in">
-          <a className="brand" href="#join" aria-label="ExitFair home">
+          <a className="brand" href="#replay" aria-label="ExitFair home">
             <svg viewBox="0 0 28 28" aria-hidden="true">
               <circle cx="14" cy="14" r="13" fill="#3a3c3f" />
               <path d="M1 14a13 13 0 0 0 26 0z" fill="#101112" />
@@ -57,7 +66,18 @@ export default function App() {
         <div data-testid="join-view" hidden={view !== "join"} inert={view !== "join"}>
           <JoinPanel active={view === "join"} />
         </div>
-        {view !== "join" && <Placeholder view={view} />}
+        {/* Replay and Live round follow the same rule once mounted: hidden + inert off their tab, 3D scene paused
+            (only the shown tab's scene draws), Live round refreshes only while shown. */}
+        {seen.replay && (
+          <div data-testid="replay-tab" hidden={view !== null && view !== "replay"} inert={view !== null && view !== "replay"}>
+            <Replay active={view === "replay"} />
+          </div>
+        )}
+        {seen.round && (
+          <div data-testid="round-tab" hidden={view !== "round"} inert={view !== "round"}>
+            <LiveRound active={view === "round"} />
+          </div>
+        )}
       </main>
       <Honesty />
       <footer>
@@ -75,27 +95,5 @@ export default function App() {
         </div>
       </footer>
     </>
-  );
-}
-
-function Placeholder({ view }: { view: "replay" | "round" }) {
-  return (
-    <section className="hero" data-testid={`placeholder-${view}`}>
-      <div className="in">
-        <h1>{view === "replay" ? "Replay" : "Live round"}</h1>
-        <p className="lead">Coming in the next build.</p>
-        <p className="lead small">
-          {view === "replay"
-            ? "The recorded two-round test on BSC testnet will be shown here."
-            : "The live round, its countdown and its sealed capsules will be shown here."}{" "}
-          Joining works now.
-        </p>
-        <div className="ctl">
-          <a className="go lnk" href="#join">
-            Go to Join
-          </a>
-        </div>
-      </div>
-    </section>
   );
 }

@@ -12,6 +12,7 @@ import { exitFairAbi } from "../lib/exitfair-abi";
 import { buildTree, leafOf } from "../lib/merkle";
 import { ROUND_LEAVES } from "../lib/round-leaves";
 import { CUSDC_ADDRESS, EXITFAIR_ADDRESS } from "../lib/config";
+import record from "../lib/step2-record.json";
 import { RPC, RPCS } from "./helpers";
 
 /** Separate RPC the mock wallet forwards its reads to (so public RPC failures can be simulated independently). */
@@ -66,6 +67,14 @@ export class MockChain {
   balance = 10n ** 18n;
   /** Round deadline = now + this many seconds (negative = the deadline has passed). */
   deadlineOffsetSec = 86_400;
+  /** Live round overrides (Replay / Live round tests). Unset fields keep the defaults above (round 3, Open). */
+  live: { id?: bigint; state?: number; winningBucket?: number; settleCursor?: bigint; priceCapBucket?: number; merkleRoot?: Hex; addedBudget?: bigint; joins?: number } = {};
+  /** participantList(i) / participantCount() answers when set (default: 6 participants from the Round 4 list). */
+  participants: string[] | null = null;
+  /** getRound(1) / getRound(2) answer the recorded two-round test (lib/step2-record.json) when true. */
+  history = false;
+  /** Every ExitFair eth_call function name, in order. */
+  calls: string[] = [];
   /** While set, requests that read currentRoundId() wait for it (the round load is held; see holdRound()). */
   private roundGate: Promise<void> | null = null;
 
@@ -197,26 +206,50 @@ export class MockChain {
     const { functionName, args } = decodeFunctionData({ abi: exitFairAbi, data });
     const enc = (result: unknown) => encodeFunctionResult({ abi: exitFairAbi, functionName, result } as never);
     const who = () => String((args as readonly unknown[] | undefined)?.[0]).toLowerCase();
+    this.calls.push(functionName);
+    const people = this.participants ?? ROUND_LEAVES.slice(0, 6).map((l) => l.address);
     switch (functionName) {
       case "currentRoundId":
-        return enc(3n);
+        return enc(this.live.id ?? 3n);
       case "participantCount":
-        return enc(6n);
+        return enc(this.participants ? BigInt(this.participants.length) : 6n);
+      case "participantList": {
+        const i = Number((args as readonly bigint[])[0]);
+        if (i >= people.length) throw new Error("mock: participantList index out of range");
+        return enc(getAddress(people[i]));
+      }
       case "cUSDC":
         return enc(CUSDC_ADDRESS);
-      case "getRound":
+      case "getRound": {
+        const id = (args as readonly bigint[])[0];
+        if (this.history && (id === 1n || id === 2n)) {
+          const r = id === 1n ? record.round1 : record.round2;
+          return enc({
+            merkleRoot: record.merkle.root as Hex,
+            deadline: BigInt(r.open.deadline),
+            addedBudget: BigInt(r.open.addedBudget),
+            priceCapBucket: 8,
+            winningBucket: Number(r.finalize.winner),
+            state: 4,
+            joins: id === 1n ? 5 : 0,
+            settleCursor: 5n,
+            rebuildCursor: 5n,
+            winnerHandle: ZERO32,
+          });
+        }
         return enc({
-          merkleRoot: ROOT,
+          merkleRoot: this.live.merkleRoot ?? ROOT,
           deadline: BigInt(Math.floor(Date.now() / 1000) + this.deadlineOffsetSec),
-          addedBudget: 0n,
-          priceCapBucket: 8,
-          winningBucket: 0,
-          state: 1,
-          joins: 0,
-          settleCursor: 0n,
+          addedBudget: this.live.addedBudget ?? 0n,
+          priceCapBucket: this.live.priceCapBucket ?? 8,
+          winningBucket: this.live.winningBucket ?? 0,
+          state: this.live.state ?? 1,
+          joins: this.live.joins ?? 0,
+          settleCursor: this.live.settleCursor ?? 0n,
           rebuildCursor: 0n,
           winnerHandle: ZERO32,
         });
+      }
       case "hasEverJoined":
         this.joinedReads++;
         if (this.failJoinedRead) throw new Error("mock RPC: hasEverJoined read failed");

@@ -17,6 +17,44 @@ export async function pinClockBeforeDeadline(page: Page) {
 }
 
 /**
+ * Live Round 4 is now Settled on chain (state 4), so the live-chain Join tests written for an OPEN round would see
+ * "round closed" instead of the listed / not-listed screens. This forwards every public RPC request unchanged and only
+ * rewrites the state field of successful getRound(uint256) answers to 1 (Open). Nothing else in the answer (root,
+ * deadline, ...) or any other call is touched, and the test assertions stay the same. Call before page.goto and before
+ * any other RPC route (Playwright checks the most recently added route first).
+ */
+const GET_ROUND_SELECTOR = "0x8f1327c0";
+const ROUND_STATE_WORD = 5; // getRound returns (merkleRoot, deadline, addedBudget, priceCapBucket, winningBucket, state, ...)
+export async function presentLiveRoundAsOpen(page: Page) {
+  const openState = "0".repeat(63) + "1";
+  const rewrite = (result: unknown) => {
+    if (typeof result !== "string" || result.length < 2 + 64 * (ROUND_STATE_WORD + 1)) return result;
+    const hex = result.slice(2);
+    const at = 64 * ROUND_STATE_WORD;
+    return "0x" + hex.slice(0, at) + openState + hex.slice(at + 64);
+  };
+  for (const rpc of RPCS)
+    await page.route(rpc + "/**", async (route) => {
+      const raw = route.request().postData() ?? "";
+      if (!raw.includes(GET_ROUND_SELECTOR.slice(2)) || route.request().method() !== "POST") return route.fallback();
+      const response = await route.fetch();
+      let json: unknown;
+      try {
+        json = await response.json();
+      } catch {
+        return route.fulfill({ response });
+      }
+      const req = JSON.parse(raw);
+      const fix = (q: { method?: string; params?: { data?: string }[] }, a: { result?: unknown } | undefined) => {
+        if (q?.method === "eth_call" && (q.params?.[0]?.data ?? "").startsWith(GET_ROUND_SELECTOR) && a && "result" in a) a.result = rewrite(a.result);
+      };
+      if (Array.isArray(req) && Array.isArray(json)) req.forEach((q, i) => fix(q, (json as unknown[])[i] as never));
+      else fix(req, json as never);
+      return route.fulfill({ response, body: JSON.stringify(json), headers: { ...response.headers(), "content-type": "application/json" } });
+    });
+}
+
+/**
  * Read-only fake EIP-1193 wallet (no keys). Refuses anything that would sign or send.
  * chainId: hex string the wallet reports. switchTo: chain it moves to on wallet_switchEthereumChain.
  */

@@ -85,3 +85,33 @@ footer .in{display:flex;flex-wrap:wrap;align-items:center;gap:0 24px}
 footer a{display:inline-flex;align-items:center;min-height:44px}
 @media(max-width:600px){header .in{justify-content:center}.brand{margin:auto;width:100%;justify-content:center}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Replay + Live round (ported from the design's Replay / Live round screens; ash, black and white only). */
+.pod{position:absolute;left:0;top:0;border:0;background:none;padding:4px 6px;min-width:58px;min-height:48px;border-radius:14px;line-height:1.15;translate:-50% 0;font-weight:750;font-size:clamp(15px,1.7vw,19px)}
+.pod small{display:block;font-weight:500;font-size:14px}.pod[aria-pressed=true]{background:#fff}
+.scene.flat{display:flex;justify-content:center;align-items:center;align-content:center;flex-wrap:wrap;gap:4px 8px;padding:20px 10px}
+.scene.flat .pod{position:static;translate:none}
+.scene.nogl{height:auto;min-height:160px}
+.cap{max-width:640px;margin:8px auto 0;padding-inline:20px}.cap p{margin-top:8px;min-height:3em}.cap .stepn{min-height:0;font-size:15px;color:var(--soft);margin-top:4px}
+.dots{display:flex;gap:7px;justify-content:center;margin-top:16px}.dots i{width:9px;height:9px;border-radius:5px;background:#1011123d;transition:width .35s var(--ease),background .3s}.dots .on{width:30px;background:var(--deep)}
+.src{font-size:15px;margin-top:16px}.src b{display:block}
+.sees{padding-block:clamp(38px,6vw,72px)}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.pick button{min-height:46px;padding:8px 18px;border-radius:23px;border:0;background:var(--pale);font-weight:650;transition:transform .2s var(--ease)}.pick button:active{transform:scale(.95)}.pick [aria-pressed=true]{background:var(--ink);color:#fff}
+.two{display:grid;gap:34px;margin-top:26px}@media(min-width:800px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:64px}}
+h3{font-size:20px;margin:0 0 10px}
+.hid{display:inline-block;width:88px;height:24px;border-radius:12px;background:linear-gradient(100deg,#b4b7ba,#eceded 25%,#a6a9ad 50%,#dfe0e1 75%,#b4b7ba);background-size:300% 100%;animation:sheen 5s linear infinite;vertical-align:middle;box-shadow:inset 0 1px 2px #fff,inset 0 -2px 4px #70747966}@keyframes sheen{to{background-position:-300% 0}}
+.foot{margin-top:20px;color:var(--soft);font-size:15px}.foot p+p{margin-top:8px}
+.txs{list-style:none;display:flex;flex-wrap:wrap;gap:0 18px;margin-top:6px}.txs a{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);overflow-wrap:anywhere}
+.clock{font-size:clamp(36px,12vw,128px);font-weight:800;line-height:1;letter-spacing:-.035em;font-variant-numeric:tabular-nums;margin:8px 0 4px;overflow-wrap:anywhere}
+.hero h1.rt{max-width:none;font-size:clamp(28px,4.4vw,44px)}
+.lstate{display:inline-block;margin-top:10px;padding:4px 14px;border-radius:16px;background:var(--ink);color:#fff;font-weight:700;font-size:16px}
+.prog{max-width:360px;height:10px;margin:12px auto 0;border-radius:5px;background:#ffffffa8;overflow:hidden}.prog i{display:block;height:100%;background:var(--ink);border-radius:5px;transition:width .6s ease}
+.more{text-align:center;font-weight:700;min-height:1.5em}
+.mini{list-style:none;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:16px 0}.mini li{width:44px;height:44px}.mini svg{width:100%;height:100%}
+.rinfo{padding-block:clamp(30px,5vw,56px)}.rinfo .two{margin-top:0}
+.plist{list-style:none;margin:0;padding:0;counter-reset:p}.plist li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line);counter-increment:p}
+.plist li::before{content:counter(p);grid-row:span 2;font-weight:750;min-width:2ch;text-align:right}.plist code{font:14px/1.4 ui-monospace,monospace;overflow-wrap:anywhere}.plist span{font-size:15px;color:var(--soft)}
+.note2{font-size:15px;color:var(--soft);margin-top:12px}
+.err.soft{animation:none}
+@media(max-width:420px){.pod{min-width:0;padding-inline:2px;font-size:14px}.pod small{font-size:12px}}

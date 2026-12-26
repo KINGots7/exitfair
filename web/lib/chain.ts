@@ -163,3 +163,69 @@ export function pendingWatchDeps(eth: EIP1193Provider | null, deps?: Partial<Rea
     },
   };
 }
+
+// ------------------------------------------------------------------------------------- Replay + Live round reads
+// PUBLIC reads only: currentRoundId, getRound, participantCount, participantList(i). Never eth_getLogs, never an
+// encrypted-value getter (minBucketOf / remainingClaimOf / lastPayoutOf / budgetHandle / bucketTotal).
+
+/** Public functions the Replay and Live round screens may call (test/live-round.test.ts enforces this list). */
+export const PUBLIC_VIEW_FUNCTIONS = ["currentRoundId", "getRound", "participantCount", "participantList"] as const;
+
+type RoundRecord = { merkleRoot: Hex; addedBudget: bigint; winningBucket: number; settleCursor: bigint; state: number };
+
+/** Live public facts of the recorded test: Rounds 1 and 2 + the first `n` participants (join order). */
+export function readReplayFacts(n: number, deps?: Partial<ReadDeps>) {
+  return readChain(async (client) => {
+    const round = (id: bigint) => client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "getRound", args: [id] });
+    const [r1, r2, ...people] = await Promise.all([
+      round(1n),
+      round(2n),
+      ...Array.from({ length: n }, (_, i) => client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "participantList", args: [BigInt(i)] })),
+    ]);
+    const pick = (r: RoundRecord) => ({ merkleRoot: r.merkleRoot, addedBudget: r.addedBudget, winningBucket: r.winningBucket, settleCursor: r.settleCursor, state: r.state });
+    return { rounds: { 1: pick(r1 as RoundRecord), 2: pick(r2 as RoundRecord) }, participants: people as Address[], readAt: Date.now() };
+  }, deps);
+}
+
+export type LiveRoundView = {
+  id: bigint;
+  merkleRoot: Hex;
+  deadline: bigint;
+  addedBudget: bigint;
+  priceCapBucket: number;
+  winningBucket: number;
+  state: number;
+  joins: number;
+  settleCursor: bigint;
+  participantCount: bigint;
+  participants: Address[];
+  readAt: number;
+};
+
+/** The current round + every participant address (participantCount(), then participantList(0..count-1)). */
+export function readLiveRound(deps?: Partial<ReadDeps>): Promise<LiveRoundView> {
+  return readChain(async (client) => {
+    const id = await client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "currentRoundId" });
+    const [r, pc] = await Promise.all([
+      client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "getRound", args: [id] }),
+      client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "participantCount" }),
+    ]);
+    const participants = (await Promise.all(
+      Array.from({ length: Number(pc) }, (_, i) => client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "participantList", args: [BigInt(i)] })),
+    )) as Address[];
+    return {
+      id,
+      merkleRoot: r.merkleRoot,
+      deadline: r.deadline,
+      addedBudget: r.addedBudget,
+      priceCapBucket: r.priceCapBucket,
+      winningBucket: r.winningBucket,
+      state: r.state,
+      joins: r.joins,
+      settleCursor: r.settleCursor,
+      participantCount: pc,
+      participants,
+      readAt: Date.now(),
+    };
+  }, deps);
+}

@@ -15,6 +15,8 @@ export type E2EHooks = {
   /** Receipt polling interval / "not confirmed yet" timeout, so tests run in seconds. */
   receiptPollMs?: number;
   receiptTimeoutMs?: number;
+  /** Live round refresh interval (default 15 s), so the failed-refresh test runs in seconds. */
+  liveRefreshMs?: number;
 };
 
 declare global {

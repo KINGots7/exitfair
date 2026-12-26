@@ -25,12 +25,15 @@ type Capsule = {
   pop: Spring;
   fall?: number;
   fv?: number;
+  /** Size multiplier (smaller capsules in big live rounds). */
+  base?: number;
   t: string;
   set(t: string): void;
 };
 
 export type SceneApi = {
-  people(k: SceneMode, list: string[]): void;
+  /** Replaces the capsules of row `k`. perRow (round only): capsules per row when there are more than 6. */
+  people(k: SceneMode, list: string[], perRow?: number): void;
   mode(k: SceneMode): void;
   open(k: SceneMode, i: number, on: boolean, text?: string | null): void;
   stamp(k: SceneMode, i: number): void;
@@ -234,6 +237,20 @@ export function makeScene(canvas: HTMLCanvasElement, calm: boolean, fontFamily =
     dead = false,
     paused = false;
 
+  /** Frees the geometries, materials and textures used only by `o` (shared materials are kept). */
+  const shared = new Set<unknown>([shell, lining, gold, lipMat]);
+  const freeObject = (o: T.Object3D) =>
+    o.traverse((x) => {
+      const m = x as T.Mesh;
+      m.geometry?.dispose();
+      const mats = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : [];
+      for (const mat of mats) {
+        if (shared.has(mat)) continue;
+        (mat as T.MeshBasicMaterial).map?.dispose();
+        mat.dispose();
+      }
+    });
+
   /** Start the loop if it should run. Every state change calls this. */
   const wake = () => {
     if (dead || raf || paused || !seen || document.hidden) return;
@@ -246,10 +263,26 @@ export function makeScene(canvas: HTMLCanvasElement, calm: boolean, fontFamily =
   };
 
   const api: SceneApi = {
-    people(k, list) {
+    people(k, list, perRow) {
+      // Calling people() again replaces the row: the old capsules are removed and freed.
+      for (const c of set[k]) {
+        rows[k].remove(c.g);
+        freeObject(c.g);
+      }
+      // One row (design spacing) up to 6 capsules, or when no perRow is given. Bigger live rounds: rows of
+      // `perRow`, scaled to fit the same width, the first row in front.
+      const many = k === "round" && perRow && list.length > 6;
+      const across = many ? Math.min(perRow, list.length) : list.length;
+      const gap = many ? Math.min(1.75, 10.4 / across) : k === "round" ? 1.75 : 2.1;
+      const scale = many ? Math.min(1, gap / 1.75) : 1;
       set[k] = list.map((p, i) => {
         const c = capsule(p);
-        c.g.position.set((i - (list.length - 1) / 2) * (k === "round" ? 1.75 : 2.1), 0, 1.35);
+        const row = many ? Math.floor(i / across) : 0;
+        const inRow = many ? Math.min(across, list.length - row * across) : list.length;
+        const col = many ? i % across : i;
+        c.g.position.set((col - (inRow - 1) / 2) * gap, 0, many ? 2.1 - row * 1.55 * scale : 1.35);
+        c.g.scale.setScalar(scale);
+        c.base = scale;
         rows[k].add(c.g);
         return c;
       });
@@ -424,7 +457,8 @@ export function makeScene(canvas: HTMLCanvasElement, calm: boolean, fontFamily =
         }
       }
       c.g.position.y = (c.fall || 0) + (calm ? 0 : Math.sin(s * 1.3 + i * 0.9) * 0.035 + 0.04) + (busy && mode === "join" ? Math.abs(Math.sin(s * 5)) * 0.16 : 0);
-      c.g.scale.set(1 / Math.sqrt(q), q, 1 / Math.sqrt(q));
+      const sc = c.base ?? 1;
+      c.g.scale.set(sc / Math.sqrt(q), sc * q, sc / Math.sqrt(q));
       c.body.rotation.y = calm ? 0 : Math.sin(s * 0.6 + i) * 0.09 + (busy && mode === "join" ? Math.sin(s * 9) * 0.06 : 0);
       c.hinge.rotation.x = -o * 1.95;
       c.coin.position.y = -0.1 + o * 1.02;

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { checkLayout, connect, fakeWallet, FAY, pinClockBeforeDeadline, randomAddress, RPCS, waitForRound, watchConsole } from "./helpers";
+import { checkLayout, connect, fakeWallet, FAY, pinClockBeforeDeadline, presentLiveRoundAsOpen, randomAddress, RPCS, waitForRound, watchConsole } from "./helpers";
 
 const VIEWPORTS = [
   { name: "360", width: 360, height: 800 },
@@ -12,7 +12,7 @@ for (const vp of VIEWPORTS) {
 
     test("join: no wallet", async ({ page }) => {
       const errors = watchConsole(page);
-      await page.goto("/");
+      await page.goto("/#join"); // Replay is the home page now; Join is #join
       await waitForRound(page);
       const err = page.getByTestId("error-message");
       await expect(err).toHaveAttribute("data-kind", "no-wallet");
@@ -53,6 +53,7 @@ for (const vp of VIEWPORTS) {
     test("join: not on the list (random address)", async ({ page }) => {
       const errors = watchConsole(page);
       await fakeWallet(page, { address: randomAddress() });
+      await presentLiveRoundAsOpen(page); // live Round 4 is Settled now; show it as Open for these pre-join screens
       await pinClockBeforeDeadline(page); // live Round 4 deadline has passed; exercise the pre-deadline screens
       await page.goto("/#join");
       await waitForRound(page);
@@ -98,10 +99,17 @@ for (const vp of VIEWPORTS) {
     });
 
     for (const view of ["replay", "round"] as const) {
-      test(`${view}: placeholder`, async ({ page }) => {
+      test(`${view}: real screen`, async ({ page }) => {
         const errors = watchConsole(page);
         await page.goto(`/#${view}`);
-        await expect(page.getByTestId(`placeholder-${view}`)).toContainText("Coming in the next build");
+        if (view === "replay") {
+          await expect(page.getByTestId("replay-title")).toHaveText("Five people seal their lowest price");
+          await expect(page.getByTestId("replay-recorded")).toContainText("Recorded on BSC testnet on 25 December 2026");
+          await expect(page.getByTestId("replay-source")).toHaveAttribute("data-status", /live|saved|differs/, { timeout: 45_000 });
+        } else {
+          await expect(page.getByTestId("live-state")).toContainText("State: ", { timeout: 45_000 });
+          await expect(page.getByTestId("live-age")).toContainText("Updated");
+        }
         await expect(page.getByTestId(`nav-${view}`)).toHaveAttribute("aria-current", "page");
         await expect(page.getByRole("heading", { name: "What ExitFair can't hide" })).toBeVisible();
         await expect(page.getByTestId("observer-count")).toHaveAttribute("data-status", /ok|error/);

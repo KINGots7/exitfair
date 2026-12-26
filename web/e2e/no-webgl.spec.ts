@@ -24,5 +24,21 @@ test.describe("WebGL disabled", () => {
       expect(errors).toEqual([]);
     });
   }
-});
 
+  test("replay and live round: static fallback, replay still steps and people can be picked", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const errors = watchConsole(page);
+    await page.goto("/");
+    await expect(page.getByTestId("replay-scene")).toHaveAttribute("data-scene", "fallback", { timeout: 30_000 });
+    await expect(page.locator(".scene canvas")).toHaveCount(0);
+    await page.getByTestId("replay-person-ben").click();
+    await expect(page.getByTestId("replay-private-title")).toHaveText("What only Ben sees");
+    await page.getByTestId("replay-next").click();
+    await expect(page.getByTestId("replay-stepn")).toHaveText("Step 2 of 5");
+    await page.getByTestId("nav-round").click();
+    await expect(page.getByTestId("live-scene")).toHaveAttribute("data-scene", "fallback", { timeout: 45_000 });
+    await expect(page.getByTestId("live-state")).toContainText("State: ", { timeout: 45_000 });
+    await checkLayout(page);
+    expect(errors).toEqual([]);
+  });
+});

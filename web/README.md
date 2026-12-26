@@ -1,15 +1,40 @@
-# ExitFair web: Step 3 Part 1 (real Join screen, 3D design)
+# ExitFair web: Step 3 (Replay, Join and Live round, 3D design)
 
 Next.js 16 app (App Router, TypeScript) for ExitFair on BSC Testnet (97). It uses the ash, black and white 3D design. No server key, no API key, no `NEXT_PUBLIC_*` variables.
 
-## Part 1 status
+## Screens
 
 | Screen | Status |
 |---|---|
-| **Join** (default, `#join`) | **Real.** Connect → list check (Merkle leaf vs on-chain root) → choose minimum (5¢–40¢ or "never exit" = encrypted 0) → encrypt in the browser → "this is final" → `join()` → EIP-712 decryption of your own minimum, remaining claim and last payout. A wallet that already joined (`hasEverJoined`) goes straight to its capsule. |
-| Replay (`#replay`), Live round (`#round`) | Placeholder: "Coming in the next build" (Part 2). |
+| **Replay** (home: `/` or `#replay`) | **Real, no wallet.** The recorded two-round test on BSC testnet in 5 steps: people join, Round 1 price 20¢, transfers, Round 2 price 35¢, transfers. Next, Back, Play all / Pause. Tap or keyboard-select a person (Enter/Space) to compare "What everyone sees" with "What only they see". Labelled "Recorded on BSC testnet" with the date; the five wallets are test wallets, so their private values are shown. See below. |
+| **Join** (`#join`) | **Real.** Connect → list check (Merkle leaf vs on-chain root) → choose minimum (5¢–40¢ or "never exit" = encrypted 0) → encrypt in the browser → "this is final" → `join()` → EIP-712 decryption of your own minimum, remaining claim and last payout. A wallet that already joined (`hasEverJoined`) goes straight to its capsule. |
+| **Live round** (`#round`) | **Real, no wallet.** Round number, state in words, countdown, price cap, people joined and one sealed capsule per participant. See below. |
 | "Request a demo spot" (wallets not on the list) | Shown with the public-data warning. The button is disabled and labelled "next build"; the backend ships in Part 4. |
 | "What ExitFair can't hide" | Shown on every screen. The cUSDC observer count is read live: `ExitFair.cUSDC()` → `observerCount()`. If the read fails, the page says so and never shows a number. |
+
+### Replay
+
+- Every number, address, block and tx link comes from `reports/bsc-testnet-step2.json`. `scripts/extract-replay-record.mjs` copies the needed public fields verbatim into `lib/step2-record.json`; `test/replay.test.ts` fails if that copy ever drifts from the report. `lib/replay.ts` builds the steps and rows from it.
+- Public facts are read live when the Replay is first shown, through the public RPC fallback (`lib/rpc.ts`): `getRound(1)`, `getRound(2)` and `participantList(0..4)`. If they match the record the page says "Checked live on BSC testnet". If every RPC fails (or the chain differs), the page shows the record labelled **"Saved from chain"** with its block range and tx links, and the replay still plays.
+- No wallet is needed. The Replay never asks a wallet for anything (no `eth_requestAccounts`, no popup).
+- Wording follows the design; where the design file's sample data differed from the report, the report wins.
+
+### Live round
+
+- Read with no wallet: `currentRoundId()`, `getRound(id)`, `participantCount()`, then `participantList(i)` for every index. No `eth_getLogs`. No encrypted-value getter is ever called and nothing is decrypted.
+  (The contract's `participants(roundId)` returns the number of joins in a round, so the address list comes from the public array getter `participantList(i)`.)
+- States (`lib/live-round.ts`, from `ExitFair.RoundState` + deadline + winning bucket): **Open** (before the deadline), **Joining closed** (Open, deadline passed), **Finding the price** (Closed), **Paying out** (Settling, with `settleCursor` of `participantCount` transfers sent), **Finished** (Settled with a price), **No price this round** (Settled with bucket 0), **Cancelled**.
+- Once the price is public: "Round price: X¢. Sales volume is private." Nothing on the page says or hints who exited.
+- At most 12 capsules are drawn on a phone (16 on wider screens), then "+N more". The full list of addresses is always shown as text.
+- Refreshes every 15 s while the tab is shown, without blanking or a loading state. If a refresh fails, the last good data stays on screen with its age ("Updated 32 s ago") and a black notice with "Try now".
+
+### Round lists by round id
+
+`lib/round-leaves.ts` stores each round's public list under its round id (`ROUND_LISTS`): Rounds 1 and 2 use the 5-leaf list (root `0x4bb0ce85…8f1e`), Round 3 the 6-leaf list, Round 4 the live Join list (`ROUND_LEAVES`, unchanged). `lib/round-lists.ts` rebuilds the root and compares it with that round's on-chain `merkleRoot`. A list that does not match is never presented as verified, and its claims are not shown.
+
+### One scene at a time
+
+Join, Replay and Live round each keep their state across tab switches (hidden + inert off their tab). Only the shown tab's 3D scene draws; the others are paused. Replay and Live round create their scene only once they are first shown.
 
 ### Capsule
 
@@ -97,7 +122,7 @@ npm run build && npm run start   # production
 
 ```bash
 npm run typecheck
-npm test                 # Vitest: Merkle (Round 3 root), labels, claim+payout maths, error mapping, pending-tx lock, session guard
+npm test                 # Vitest: Merkle (Rounds 1-4 roots), labels, claim+payout maths, error mapping, pending-tx lock, session guard, replay data vs report, live round states
 npm run test:e2e         # Playwright (system Chrome at /usr/bin/google-chrome, or CHROME_PATH)
 npm run test:live        # live EIP-712 decryption as victim_fay (no transaction)
 ```
@@ -107,7 +132,7 @@ npm run test:live        # live EIP-712 decryption as victim_fay (no transaction
 - By default it builds the app and starts it with `next start` on port 3417. Set `BASE_URL=https://…` to test a deployed preview instead.
 - It covers the Join screen at 360×800 and 1280×800: no wallet, wrong network (fake provider on `0x38`, then switch), not on the list (random address), already joined, and signature refused.
 - It covers the listed flow: choose, a real browser encryption against the live relayer, and the final confirmation. Join is never clicked.
-- It covers both placeholders.
+- It covers Replay and Live round on the live chain, and `e2e/replay-live.spec.ts` (offline, MockChain) covers: Replay with no wallet and every RPC blocked (all 5 steps play, "Saved from chain"), Replay numbers and tx links against `reports/bsc-testnet-step2.json`, no wallet popup, every Live round state, 0 / 1 / 7 / 30 participants, a failed refresh that keeps old data with its age, no private reads, 320 px width, keyboard use, one scene drawing at a time with Join state kept, and reduced motion.
 - Every screen check asserts zero console errors, no horizontal scroll, and interactive elements at least 44 px tall.
 - It also checks headers and cross-origin isolation, the observer count with a simulated read failure, a simulated public RPC outage, WebGL disabled (`--disable-webgl --disable-3d-apis`), and reduced motion (no frames drawn while idle).
 - `e2e/wallet-safety.spec.ts` runs fully offline. `e2e/mocks.ts` provides a mocked RPC chain, a mock wallet that can switch accounts and hold a send, and an FHE stand-in. It covers:
@@ -131,5 +156,11 @@ npm run test:live        # live EIP-712 decryption as victim_fay (no transaction
   - the capsule became `open` only once the decrypted values were on screen.
 - It writes `../reports/step3-part1-live-decrypt.{png,json}`.
 - It starts `next start` on port 3418 from the existing build, unless `BASE_URL` is set.
+
+## Known issue: MetaMask warning
+
+MetaMask may show a deceptive-site warning for the preview domain. It is tracked in
+[MetaMask/eth-phishing-detect#327271](https://github.com/MetaMask/eth-phishing-detect/issues/327271).
+Check that the address bar shows the deployment you expect and the contract address above before you connect, and read the issue for its current status.
 
 CI (`.github/workflows/test.yml`, job `web`) runs `npm ci`, `npm run typecheck`, `npm test` and `npm run build`.

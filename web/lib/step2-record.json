@@ -1,0 +1,150 @@
+{
+  "source": "reports/bsc-testnet-step2.json",
+  "chainId": 97,
+  "generatedAt": "2026-12-25T19:47:22.163Z",
+  "exitFair": "0x5B5FcA6321234E7c206Da9Cf83d0FA8A41309Fe7",
+  "merkle": {
+    "root": "0x4bb0ce85a650aeeebbd33807e1dd9193670f7828d92af91f8c630b9318778f1e",
+    "leaves": {
+      "victim_ada": {
+        "address": "0xA759141898789Ff43fb73937beA9356b9F60f62D",
+        "claimSize": "20000000"
+      },
+      "victim_ben": {
+        "address": "0xB5540eEDe7eFcb05D1f3b2E32C09b3F041391ddB",
+        "claimSize": "10000000"
+      },
+      "victim_chi": {
+        "address": "0xE7c28bFA19f7Cac87B932B978f3f4c7e9766c4c4",
+        "claimSize": "30000000"
+      },
+      "victim_dee": {
+        "address": "0x659fdD4Ab2a1d7121c71a0E0BC7F040bA81DCddE",
+        "claimSize": "20000000"
+      },
+      "victim_eli": {
+        "address": "0x0a5AD7269A07f338398f4f18cB644F37c3D2bE9C",
+        "claimSize": "10000000"
+      }
+    }
+  },
+  "joins": {
+    "victim_ada": {
+      "tx": "0x61e9bc3c2d36c1c66af1ac9a1d35a9dc1f981f65b15ee635bbb5ef8dc22cb957",
+      "block": 150591050,
+      "address": "0xA759141898789Ff43fb73937beA9356b9F60f62D",
+      "bucket": "2"
+    },
+    "victim_ben": {
+      "tx": "0x1a87f50ada5cd5ccb05abd9aebfedf9d48d1a92ac6eac8481352a6871fa3cbac",
+      "block": 150591069,
+      "address": "0xB5540eEDe7eFcb05D1f3b2E32C09b3F041391ddB",
+      "bucket": "4"
+    },
+    "victim_chi": {
+      "tx": "0x98e7cca079e0ed193e90ac27019f1df7ca9691ffc67d8ed5f02e2d43ae956b00",
+      "block": 150591088,
+      "address": "0xE7c28bFA19f7Cac87B932B978f3f4c7e9766c4c4",
+      "bucket": "8"
+    },
+    "victim_dee": {
+      "tx": "0x7bcfb006c197b70d43fc5c337ca6f97aaeb3d208d3b970d39f125714ec7f3abe",
+      "block": 150591108,
+      "address": "0x659fdD4Ab2a1d7121c71a0E0BC7F040bA81DCddE",
+      "bucket": "0"
+    },
+    "victim_eli": {
+      "tx": "0xbb58b847f2f8254667f2873a9323277a0f8566d4ea9a434d9a09718c7f05bd58",
+      "block": 150591127,
+      "address": "0x0a5AD7269A07f338398f4f18cB644F37c3D2bE9C",
+      "bucket": "6"
+    }
+  },
+  "round1": {
+    "roundId": "1",
+    "open": {
+      "tx": "0x35ef30d613516e141005b70f4dc6c4aaaeb6e4e2101745b8e4e9bbebe2ebfab7",
+      "block": 150591026,
+      "deadline": "1798227784",
+      "addedBudget": "700000000"
+    },
+    "close": {
+      "tx": "0x2e1845b02b0c019b55643a8bce91c67ec746c6f6b3c33a0f83a95fdcde9484f8",
+      "block": 150593023
+    },
+    "finalize": {
+      "tx": "0xffbcfef082ee5bdfb9ecc8bfbeb44f1aa525728e851d1d25fc75d5a7c453a5ee",
+      "block": 150593059,
+      "winner": "4"
+    },
+    "settle": [
+      {
+        "tx": "0x312c50051167e8de8cf7a626ffa99a2e80fe5ac40c7b9db597e2fcd1a00f7796",
+        "block": 150593069
+      }
+    ],
+    "lastPayout": {
+      "victim_ada": "400000000",
+      "victim_ben": "200000000",
+      "victim_chi": "0",
+      "victim_dee": "0",
+      "victim_eli": "0"
+    },
+    "balancesAfter": {
+      "victim_ada": "400000000",
+      "victim_ben": "200000000",
+      "victim_chi": "0",
+      "victim_dee": "0",
+      "victim_eli": "0"
+    }
+  },
+  "round2": {
+    "roundId": "2",
+    "open": {
+      "tx": "0x3929bc2aa504b4089e02e334edb24aabe751f3e420c334022fc433544b9dac0b",
+      "block": 150593167,
+      "deadline": "1798227970",
+      "addedBudget": "300000000"
+    },
+    "close": {
+      "tx": "0x693ea045fb05eff752cd36b7ff0601efcc1a40ff586a0d7d2cbb6540850104da",
+      "block": 150593434
+    },
+    "finalize": {
+      "tx": "0x5f06d6c075bdf3526ed900360daa4493d5375264c287df6fec76683fac28eecd",
+      "block": 150593465,
+      "winner": "7"
+    },
+    "settle": [
+      {
+        "tx": "0x77346ae649376c5d174571ccb414a403407d5de24f77e42d5749125f5e155d8c",
+        "block": 150593475
+      }
+    ],
+    "lastPayout": {
+      "victim_ada": "0",
+      "victim_ben": "0",
+      "victim_chi": "0",
+      "victim_dee": "0",
+      "victim_eli": "350000000"
+    },
+    "balancesAfter": {
+      "victim_ada": "400000000",
+      "victim_ben": "200000000",
+      "victim_chi": "0",
+      "victim_dee": "0",
+      "victim_eli": "350000000"
+    },
+    "remainingClaim": {
+      "victim_ada": "0",
+      "victim_ben": "0",
+      "victim_chi": "30000000",
+      "victim_dee": "20000000",
+      "victim_eli": "0"
+    }
+  },
+  "tokenStateEnd": {
+    "block": 150593590,
+    "at": "2026-12-25T19:47:21.722Z"
+  }
+}

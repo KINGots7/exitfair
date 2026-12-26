@@ -133,7 +133,7 @@ test("2d (1) pick a price, encrypt, go to Replay and back: price and encrypted v
   expect(await fw.encrypts(page)).toBe(1);
 
   await goTab(page, "replay");
-  await expect(page.getByTestId("placeholder-replay")).toBeVisible();
+  await expect(page.getByTestId("replay-view")).toBeVisible();
   await expectJoinHidden(page);
   const f0 = await frames(page);
   await page.waitForTimeout(600);
