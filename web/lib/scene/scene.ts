@@ -46,6 +46,8 @@ export type SceneApi = {
   dist: number;
   /** Frames drawn so far (tests use it to check reduced motion stops drawing). */
   frames(): number;
+  /** Paused (e.g. its tab is not shown): the render loop stops and draws nothing until unpaused. */
+  pause(on: boolean): void;
   dispose(): void;
 };
 
@@ -229,11 +231,12 @@ export function makeScene(canvas: HTMLCanvasElement, calm: boolean, fontFamily =
     need = 2,
     frames = 0,
     raf = 0,
-    dead = false;
+    dead = false,
+    paused = false;
 
   /** Start the loop if it should run. Every state change calls this. */
   const wake = () => {
-    if (dead || raf || !seen || document.hidden) return;
+    if (dead || raf || paused || !seen || document.hidden) return;
     last = performance.now();
     raf = requestAnimationFrame(frame);
   };
@@ -348,6 +351,14 @@ export function makeScene(canvas: HTMLCanvasElement, calm: boolean, fontFamily =
     place: null,
     dist: 10,
     frames: () => frames,
+    pause(on) {
+      if (paused === on) return;
+      paused = on;
+      if (on) {
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+      } else touch();
+    },
     dispose() {
       dead = true;
       if (raf) cancelAnimationFrame(raf);
@@ -392,7 +403,7 @@ export function makeScene(canvas: HTMLCanvasElement, calm: boolean, fontFamily =
   };
   function frame(now: number) {
     raf = 0;
-    if (dead || !seen || document.hidden) return; // paused: wake() restarts the loop
+    if (dead || paused || !seen || document.hidden) return; // paused: wake() restarts the loop
     if (calm && need-- <= 0) return; // reduced motion: only the frames a state change needs
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.033, (now - last) / 1000 || 0.016),

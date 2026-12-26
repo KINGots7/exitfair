@@ -51,7 +51,13 @@ export default function App() {
         </div>
       </header>
       <main id="main" data-view={view}>
-        {view === "join" ? <JoinPanel /> : <Placeholder view={view} />}
+        {/* JoinPanel stays mounted on every tab so the wallet, round and join state (chosen price, encrypted value,
+            pending join, decrypted values) survive tab switches. Off the Join tab it is hidden (display: none, out
+            of the accessibility tree, not focusable) and inert, and its 3D scene is paused. */}
+        <div data-testid="join-view" hidden={view !== "join"} inert={view !== "join"}>
+          <JoinPanel active={view === "join"} />
+        </div>
+        {view !== "join" && <Placeholder view={view} />}
       </main>
       <Honesty />
       <footer>

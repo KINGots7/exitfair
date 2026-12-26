@@ -7,16 +7,16 @@ import type { CapsuleState } from "@/hooks/useJoinFlow";
 import type { SceneApi } from "@/lib/scene/scene";
 import { useIdle } from "@/hooks/useIdle";
 
-type Props = { state: CapsuleState; label: string | null; pulse: number; busy: boolean; caption: string };
+type Props = { state: CapsuleState; label: string | null; pulse: number; busy: boolean; caption: string; paused?: boolean };
 
-export default function CapsuleStage({ state, label, pulse, busy, caption }: Props) {
+export default function CapsuleStage({ state, label, pulse, busy, caption, paused = false }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<SceneApi | null>(null);
   const [mode, setMode] = useState<"loading" | "3d" | "fallback">("loading");
   const [calm, setCalm] = useState(false);
   const idle = useIdle();
-  const latest = useRef({ state, label, busy });
-  latest.current = { state, label, busy };
+  const latest = useRef({ state, label, busy, paused });
+  latest.current = { state, label, busy, paused };
   const lastPulse = useRef(pulse);
 
   useEffect(() => {
@@ -49,6 +49,7 @@ export default function CapsuleStage({ state, label, pulse, busy, caption }: Pro
         const s = latest.current;
         made.open("join", 0, s.state === "choosing" || s.state === "open", s.label);
         made.busy(s.busy);
+        made.pause(s.paused);
         (host.current as HTMLDivElement & { __scene?: SceneApi }).__scene = made;
         setMode("3d");
       } catch {
@@ -71,6 +72,11 @@ export default function CapsuleStage({ state, label, pulse, busy, caption }: Pro
     api.current?.busy(busy);
   }, [busy, mode]);
 
+  // Not on the Join tab: no frames are drawn (the render loop stops; it resumes when the tab is shown again).
+  useEffect(() => {
+    api.current?.pause(paused);
+  }, [paused, mode]);
+
   // White band pulse: fires when the join receipt confirms (pulse counter increments), never on a timer.
   useEffect(() => {
     if (pulse !== lastPulse.current) {
@@ -89,6 +95,7 @@ export default function CapsuleStage({ state, label, pulse, busy, caption }: Pro
         data-capsule-state={state}
         data-capsule-pulses={pulse}
         data-scene={mode}
+        data-paused={paused ? "true" : "false"}
         data-calm={calm ? "true" : "false"}
         role="img"
         aria-label={`Your capsule: ${caption}`}

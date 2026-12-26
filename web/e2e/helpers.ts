@@ -6,6 +6,17 @@ export const RPC = "https://bsc-testnet-rpc.publicnode.com";
 export const RPCS = ["https://bsc-testnet-rpc.publicnode.com", "https://bsc-testnet-dataseed.bnbchain.org", "https://bsc-testnet.drpc.org"] as const;
 
 /**
+ * Live Round 4 joining deadline is 1798258038 (2026-12-26 04:07:18 UTC); the round may still be Open on chain after it.
+ * Live-chain tests written for the pre-deadline screens pin the page clock before it. setFixedTime only fakes
+ * Date.now() / new Date(); real timers (setTimeout/setInterval, used by the RPC fallback and the FHE SDK) keep running.
+ * Must be called before page.goto.
+ */
+export const BEFORE_ROUND4_DEADLINE = new Date("2026-12-26T03:30:00Z");
+export async function pinClockBeforeDeadline(page: Page) {
+  await page.clock.setFixedTime(BEFORE_ROUND4_DEADLINE);
+}
+
+/**
  * Read-only fake EIP-1193 wallet (no keys). Refuses anything that would sign or send.
  * chainId: hex string the wallet reports. switchTo: chain it moves to on wallet_switchEthereumChain.
  */

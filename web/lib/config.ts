@@ -4,7 +4,7 @@ export const CHAIN_ID = 97;
 export const CHAIN_ID_HEX = "0x61";
 /**
  * Public BSC testnet RPCs, tried in this order by lib/rpc.ts (viem fallback). All three answer CORS for any origin
- * and need no API key. RPC_URL is the first one (kept for the Zama SDK chain preset).
+ * and need no API key. RPC_URL is the first one. The Zama SDK reads through the whole list too (lib/fhe.ts sdkNetwork).
  */
 export const PUBLIC_RPC_URLS = [
   "https://bsc-testnet-rpc.publicnode.com",

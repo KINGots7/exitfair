@@ -62,6 +62,22 @@ export class MockChain {
   revertCalls = false;
   /** JSON-RPC requests seen per origin (incl. failed / hung ones). */
   hits: Record<string, number> = {};
+  /** eth_getBalance answer for every address (wei). */
+  balance = 10n ** 18n;
+  /** Round deadline = now + this many seconds (negative = the deadline has passed). */
+  deadlineOffsetSec = 86_400;
+  /** While set, requests that read currentRoundId() wait for it (the round load is held; see holdRound()). */
+  private roundGate: Promise<void> | null = null;
+
+  /** Holds every round read (currentRoundId) until the returned function is called. */
+  holdRound(): () => void {
+    let release!: () => void;
+    this.roundGate = new Promise<void>((r) => (release = r));
+    return () => {
+      this.roundGate = null;
+      release();
+    };
+  }
 
   /** Sets every public RPC host (not the wallet's RPC) to `mode`. */
   allPublic(mode: HostMode) {
@@ -109,7 +125,7 @@ export class MockChain {
       case "eth_blockNumber":
         return toHex(this.block);
       case "eth_getBalance":
-        return toHex(10n ** 18n);
+        return toHex(this.balance);
       case "eth_estimateGas":
         return toHex(300_000);
       case "eth_gasPrice":
@@ -191,7 +207,7 @@ export class MockChain {
       case "getRound":
         return enc({
           merkleRoot: ROOT,
-          deadline: BigInt(Math.floor(Date.now() / 1000) + 86_400),
+          deadline: BigInt(Math.floor(Date.now() / 1000) + this.deadlineOffsetSec),
           addedBudget: 0n,
           priceCapBucket: 8,
           winningBucket: 0,
@@ -236,6 +252,7 @@ export class MockChain {
     const cors = { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
     const hosts: string[] = [...RPCS, WALLET_RPC];
     const joinedSel = toFunctionSelector("hasEverJoined(address)");
+    const roundSel = toFunctionSelector("currentRoundId()");
     await page.route(
       (u) => u.protocol.startsWith("http") && !/^(localhost|127\.0\.0\.1)$/.test(u.hostname),
       async (route: Route) => {
@@ -252,6 +269,7 @@ export class MockChain {
         if (typeof mode === "number") return route.fulfill({ status: mode, headers: cors, body: mode === 429 ? "Too Many Requests" : "Internal Server Error" });
         if (this.hostDelay[host]) await new Promise((r) => setTimeout(r, this.hostDelay[host]));
         const raw = route.request().postData() ?? "{}";
+        if (this.roundGate && raw.includes(roundSel.slice(2))) await this.roundGate;
         if (this.failJoinedHttp && raw.includes(joinedSel.slice(2))) {
           this.joinedReads++;
           return route.fulfill({ status: 500, headers: cors, body: "Internal Server Error" });
@@ -317,6 +335,8 @@ export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
       const err = (code: number, message: string) => Object.assign(new Error(message), { code });
       let id = 1;
       const calls: string[] = [];
+      /** Encryptions the app started through the FHE stand-in. */
+      let encrypts = 0;
       const forward = async (method: string, params?: unknown[]) => {
         const r = await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: id++, method, params: params ?? [] }) });
         const j = await r.json();
@@ -393,6 +413,7 @@ export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
         listenerCount: (ev: string) => (listeners[ev] ?? []).length,
         inject,
         calls,
+        encrypts: () => encrypts,
       };
       // FHE stand-in (lib/e2e.ts; ignored by normal builds).
       (window as unknown as { __EXITFAIR_E2E__: unknown }).__EXITFAIR_E2E__ = {
@@ -400,6 +421,7 @@ export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
         receiptTimeoutMs,
         fhe: {
           async encrypt(_account: string, bucket: number) {
+            encrypts++;
             await pass("encrypt");
             return { handle: "0x" + bucket.toString(16).padStart(2, "0") + "ee".repeat(31), inputProof: "0x00" };
           },
@@ -443,6 +465,8 @@ export const fw = {
   listenerCount: (page: Page, ev: string) => page.evaluate((x) => (window as unknown as { __fw: { listenerCount(e: string): number } }).__fw.listenerCount(x), ev),
   emit: (page: Page, ev: string, a: unknown) => page.evaluate(([e, x]) => (window as unknown as { __fw: { emit(e: string, a: unknown): void } }).__fw.emit(e as string, x), [ev, a] as const),
   inject: (page: Page) => page.evaluate(() => (window as unknown as { __fw: { inject(): void } }).__fw.inject()),
+  /** Encryptions started through the FHE stand-in so far. */
+  encrypts: (page: Page) => page.evaluate(() => (window as unknown as { __fw: { encrypts(): number } }).__fw.encrypts()),
   /** EIP-1193 methods the app asked the wallet for. */
   calls: (page: Page) => page.evaluate(() => [...(window as unknown as { __fw: { calls: string[] } }).__fw.calls]),
 };

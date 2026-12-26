@@ -8,8 +8,11 @@
 //   - the account's mined nonce moved past this tx's nonce, there is still no receipt for this hash, AND the
 //     contract's hasEverJoined(wallet) was read successfully:
 //       true  -> joined through a replacement tx (e.g. the wallet's "Speed up"): "replaced-joined"
-//       false -> replaced or dropped, not joined (the user may try again): "dropped"
-//     If that read fails the lock stays and polling continues.
+//       false -> replaced or dropped, not joined (the user may try again): "dropped" - but ONLY after TWO such
+//                checks in a row, at least DROP_CONFIRM_GAP_MS (5 s) apart, each also finding the tx itself gone
+//                (no receipt, getTransaction not found). A check where the tx / a receipt shows up again or
+//                hasEverJoined is true resets the count. A check with a failed read is not counted (lock stays).
+//     If any of those reads fails the lock stays and polling continues.
 // RPC errors and timeouts never release it: they only switch the UI to "Transaction sent, not confirmed yet".
 // Pure (storage and RPC are injected): unit-tested in test/pending-tx.test.ts.
 import type { Hex } from "viem";
@@ -39,6 +42,8 @@ export const PENDING_PREFIX = "exitfair:pending-join:";
 export const DEFAULT_RECEIPT_POLL_MS = 4_000;
 /** After this long without a receipt the UI says "Transaction sent, not confirmed yet" (polling continues). */
 export const DEFAULT_RECEIPT_TIMEOUT_MS = 180_000;
+/** "dropped" needs two confirming checks at least this far apart (a single check can see a lagging RPC node). */
+export const DROP_CONFIRM_GAP_MS = 5_000;
 
 export function pendingKey(contract: string, roundId: string | bigint, wallet: string): string {
   return `${PENDING_PREFIX}${contract.toLowerCase()}:${roundId.toString()}:${wallet.toLowerCase()}`;
@@ -161,6 +166,8 @@ export type WatchDeps = {
   getMinedNonce(wallet: string): Promise<number>;
   /** ExitFair.hasEverJoined(wallet). Throws on RPC failure (the lock then stays). */
   getHasEverJoined(wallet: string): Promise<boolean>;
+  /** True when the node still knows this tx hash (eth_getTransactionByHash not null). Throws on RPC failure. */
+  isTxKnown(hash: Hex): Promise<boolean>;
   now?: () => number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 };
@@ -192,15 +199,18 @@ const defaultSleep = (ms: number, signal: AbortSignal) =>
 export async function watchPendingJoin(
   rec: PendingJoin,
   deps: WatchDeps,
-  opts: { pollMs?: number; timeoutMs?: number; signal: AbortSignal },
+  opts: { pollMs?: number; timeoutMs?: number; dropConfirmGapMs?: number; signal: AbortSignal },
   ev: WatchEvents = {},
 ): Promise<WatchResult> {
   const pollMs = opts.pollMs ?? DEFAULT_RECEIPT_POLL_MS;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_RECEIPT_TIMEOUT_MS;
+  const dropGapMs = opts.dropConfirmGapMs ?? DROP_CONFIRM_GAP_MS;
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? defaultSleep;
   let txNonce: number | null = rec.nonce ?? null;
   let timedOut = false;
+  /** Time of the first of the current run of confirming "dropped" checks (null = none yet / reset). */
+  let firstDropAt: number | null = null;
 
   while (!opts.signal.aborted) {
     try {
@@ -229,9 +239,24 @@ export async function watchPendingJoin(
             const joinedOnChain = await deps.getHasEverJoined(rec.wallet);
             if (opts.signal.aborted) break;
             verdict = decidePending({ receipt: null, txNonce, accountNonce: mined, joinedOnChain });
-          }
-        }
-      }
+            if (verdict === "dropped") {
+              // Confirm the tx itself is gone too (a lagging node can miss it). A failed read throws: not counted.
+              const known = await deps.isTxKnown(rec.hash);
+              if (opts.signal.aborted) break;
+              if (known) {
+                firstDropAt = null;
+                verdict = "pending";
+              } else if (firstDropAt === null) {
+                firstDropAt = now();
+                verdict = "pending";
+              } else if (now() - firstDropAt < dropGapMs) {
+                verdict = "pending"; // second confirming check too soon: wait for one at least dropGapMs later
+              }
+              // else: two confirming checks in a row, >= dropGapMs apart -> dropped
+            } else firstDropAt = null;
+          } else firstDropAt = null;
+        } else firstDropAt = null;
+      } else firstDropAt = null;
       if (verdict === "joined" || verdict === "reverted") return { outcome: verdict, receipt: receipt! };
       if (verdict === "replaced-joined" || verdict === "dropped") return { outcome: verdict };
     } catch (e) {

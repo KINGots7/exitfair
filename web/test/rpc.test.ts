@@ -358,6 +358,7 @@ describe("join lock with the RPC layer", () => {
         getTxNonce: async () => 7,
         getMinedNonce: async () => 9,
         getHasEverJoined: rpc.getHasEverJoined,
+        isTxKnown: rpc.isTxKnown,
         sleep: async () => {
           if (++polls === 3) ac.abort();
         },
@@ -367,6 +368,12 @@ describe("join lock with the RPC layer", () => {
     );
     expect(out).toEqual({ outcome: "aborted" });
     expect(rpcErrors).toBe(3);
+  });
+
+  it("a failed tx lookup (all public RPCs down) throws instead of answering 'not found', so the check is not counted as dropped", async () => {
+    const { d } = deps({ [A]: 500, [B]: 500, [C]: 500 }, null);
+    const rpc = pendingWatchDeps(null, d);
+    await expect(rpc.isTxKnown(`0x${"ab".repeat(32)}`)).rejects.toBeInstanceOf(RpcUnavailableError);
   });
 });
 

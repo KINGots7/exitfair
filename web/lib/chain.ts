@@ -140,6 +140,24 @@ export function pendingWatchDeps(eth: EIP1193Provider | null, deps?: Partial<Rea
     async getMinedNonce(wallet) {
       return readChain((c) => c.getTransactionCount({ address: wallet as Address, blockTag: "latest" }), deps);
     },
+    async isTxKnown(hash) {
+      // Public RPCs first; a failed public read throws (the check is then not counted and the lock stays).
+      try {
+        await readChain((c) => c.getTransaction({ hash }), deps);
+        return true;
+      } catch (e) {
+        if (!(e instanceof TransactionNotFoundError)) throw e;
+      }
+      // Extra look through the wallet's own node: if it still has the tx, it is not dropped. A wallet error is
+      // ignored here (the public answer stands); it can only keep the lock, never release it.
+      if (!eth) return false;
+      try {
+        const tx = await eth.request({ method: "eth_getTransactionByHash", params: [hash] } as never);
+        return tx != null;
+      } catch {
+        return false;
+      }
+    },
     async getHasEverJoined(wallet) {
       return readChain((c) => c.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "hasEverJoined", args: [wallet as Address] }), deps);
     },

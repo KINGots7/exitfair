@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { toFunctionSelector } from "viem";
-import { checkLayout, connect, fakeWallet, FAY, RPCS, waitForRound, watchConsole } from "./helpers";
+import { checkLayout, connect, fakeWallet, FAY, pinClockBeforeDeadline, RPCS, waitForRound, watchConsole } from "./helpers";
 
 // Every listed Round 3 wallet has already joined, so to exercise the choose / seal / final screens we make the
 // page believe FAY has NOT joined by answering only hasEverJoined(FAY) with false. Encryption is REAL (browser +
@@ -33,6 +33,7 @@ for (const vp of [
       if ((r.postData() ?? "").includes("eth_sendRawTransaction")) throw new Error("a transaction was broadcast");
     });
     await fakeWallet(page, { address: FAY });
+    await pinClockBeforeDeadline(page); // live Round 4 deadline has passed; exercise the pre-deadline screens
     await page.goto("/#join");
     await waitForRound(page);
     await connect(page);

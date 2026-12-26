@@ -40,7 +40,8 @@ function fmtDeadline(ts: bigint) {
   return new Date(Number(ts) * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 }
 
-export default function JoinPanel() {
+/** `active` = the Join tab is shown. While false the panel is hidden by App (state kept) and the 3D scene is paused. */
+export default function JoinPanel({ active = true }: { active?: boolean }) {
   const f = useJoinFlow();
   const { wallet, round, eligibility } = f;
   const roundId = round?.id.toString();
@@ -174,7 +175,7 @@ export default function JoinPanel() {
   return (
     <section className="jv" aria-labelledby="join-h">
       <div className="in jg">
-        <CapsuleStage state={f.capsule} label={coin} pulse={f.pulse} busy={f.busy} caption={caption} />
+        <CapsuleStage state={f.capsule} label={coin} pulse={f.pulse} busy={f.busy} caption={caption} paused={!active} />
         <div className="jp">
           <h1 id="join-h" className="sr">
             Join ExitFair
@@ -183,11 +184,27 @@ export default function JoinPanel() {
             {round ? (
               <>
                 Round <span data-testid="round-id">{round.id.toString()}</span> ·{" "}
-                <span data-testid="round-state" data-state={round.state}>
-                  {roundStateLabel(round.state)}
-                </span>
-                {round.state === 1 && (
-                  <> · {f.deadlinePassed ? "Joining closed " : "Closes "}{fmtDeadline(round.deadline)}</>
+                {round.state === 1 && f.deadlinePassed ? (
+                  // Still "Open" on chain, but the deadline passed: nobody can join any more, so don't say "Open".
+                  <>
+                    <span data-testid="round-state" data-state={round.state} data-deadline-passed="true">
+                      Joining closed
+                    </span>
+                    {" · "}
+                    <span data-testid="round-deadline">{fmtDeadline(round.deadline)}</span>
+                  </>
+                ) : (
+                  <>
+                    <span data-testid="round-state" data-state={round.state}>
+                      {roundStateLabel(round.state)}
+                    </span>
+                    {round.state === 1 && (
+                      <>
+                        {" · Closes "}
+                        <span data-testid="round-deadline">{fmtDeadline(round.deadline)}</span>
+                      </>
+                    )}
+                  </>
                 )}
                 {hasRoundPrice(round.state) && (
                   <span className="rp" data-testid="round-price">
@@ -440,7 +457,7 @@ export default function JoinPanel() {
                     onClick={f.decrypt}
                     disabled={f.decrypting || f.sdkStatus !== "ready" || !wallet.rightChain}
                   >
-                    {f.decrypting ? "Opening your capsule" : f.decrypted ? "Open it again" : "Open my capsule"}
+                    {f.decrypting ? "Opening your capsule" : f.sdkStatus === "loading" ? "Getting ready…" : f.decrypted ? "Open it again" : "Open my capsule"}
                   </button>
                 </div>
                 <p className="st" data-testid="decrypt-progress" aria-live="polite">

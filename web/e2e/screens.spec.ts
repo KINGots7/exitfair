@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { checkLayout, connect, fakeWallet, FAY, randomAddress, RPCS, waitForRound, watchConsole } from "./helpers";
+import { checkLayout, connect, fakeWallet, FAY, pinClockBeforeDeadline, randomAddress, RPCS, waitForRound, watchConsole } from "./helpers";
 
 const VIEWPORTS = [
   { name: "360", width: 360, height: 800 },
@@ -53,6 +53,7 @@ for (const vp of VIEWPORTS) {
     test("join: not on the list (random address)", async ({ page }) => {
       const errors = watchConsole(page);
       await fakeWallet(page, { address: randomAddress() });
+      await pinClockBeforeDeadline(page); // live Round 4 deadline has passed; exercise the pre-deadline screens
       await page.goto("/#join");
       await waitForRound(page);
       await connect(page);

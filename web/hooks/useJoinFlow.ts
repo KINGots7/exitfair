@@ -154,7 +154,9 @@ export function useJoinFlow() {
     if (round && deadlinePassed) return { kind: "deadline-passed", phase: "read" };
     if (eligibility.kind === "not-listed") return { kind: "not-listed", phase: "read" };
     if (eligibility.kind === "list-mismatch" || eligibility.kind === "no-list") return { kind: "list-mismatch", phase: "read" };
-    if (balance === 0n) return { kind: "no-gas", phase: "read" };
+    // No gas matters only for a wallet that can join: never before the round has loaded and the list check says
+    // "listed" (until then the UI shows "Checking the list"; an unlisted wallet never sees "You need test BNB").
+    if (round && eligibility.kind === "listed" && balance === 0n) return { kind: "no-gas", phase: "read" };
     return null;
   }, [wallet.hasWallet, wallet.chainId, wallet.readFailed, account, rightChain, joined, hasJoined, roundErr, round, deadlinePassed, eligibility, balance]);
 

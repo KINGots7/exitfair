@@ -5,9 +5,9 @@
 import { createWalletClient, custom, type Address, type EIP1193Provider, type Hex } from "viem";
 import { bscTestnet } from "viem/chains";
 import type { ZamaSDK } from "@zama-fhe/sdk";
-import { ENCRYPT_WORKER_URL, EXITFAIR_ADDRESS, RPC_URL } from "./config";
+import { ENCRYPT_WORKER_URL, EXITFAIR_ADDRESS } from "./config";
 import { isUserRejection as isRejection } from "./errors";
-import { publicClients } from "./rpc";
+import { publicClients, type PublicClients } from "./rpc";
 import { e2eHooks } from "./e2e";
 
 type SdkModules = {
@@ -32,6 +32,29 @@ export function loadSdkModules(): Promise<SdkModules> {
   return modulesPromise;
 }
 
+/**
+ * EIP-1193 provider for the Zama SDK's own host-chain reads (`chain.network`). The SDK does NOT use the viem
+ * publicClient for these: before every encrypt and decrypt it reads the ACL / InputVerifier / KMSVerifier
+ * contracts (getVersion, ...) through `chain.network`, on the main thread and (forwarded over the worker boundary)
+ * in the encrypt worker. A plain URL there would be a single point of failure, so every request goes through the
+ * same public RPC fallback list as every other read (lib/rpc.ts: publicnode -> bnbchain dataseed -> drpc, 3 s
+ * each, sticky preferred RPC, reverts are answers). @zama-fhe/sdk FheChain.network accepts `EIP1193Provider | string`.
+ */
+export function sdkNetwork(clients: PublicClients = publicClients): EIP1193Provider {
+  const provider = {
+    request: ({ method, params }: { method: string; params?: unknown }) => clients.client().request({ method, params } as never),
+    // Never used by the SDK for reads (no subscriptions); present to satisfy the EIP-1193 shape.
+    on: () => provider,
+    removeListener: () => provider,
+  };
+  return provider as unknown as EIP1193Provider;
+}
+
+/** The SDK chain: the preset (relayer, ACL/KMS/InputVerifier addresses for chain 97) with `network` = sdkNetwork(). */
+export function sdkChain<C extends { network: unknown }>(preset: C, clients: PublicClients = publicClients): C & { network: EIP1193Provider } {
+  return { ...preset, network: sdkNetwork(clients) };
+}
+
 let cached: { key: string; sdk: ZamaSDK } | null = null;
 
 /** One SDK instance per (wallet provider, account). Recreated when the account changes. */
@@ -41,8 +64,10 @@ export async function getSdk(ethereum: EIP1193Provider, account: Address): Promi
   const m = await loadSdkModules();
   cached?.sdk.dispose();
   // bscTestnet preset: relayerUrl https://relayer.testnet.zama.org (shared public testnet relayer, no API key),
-  // ACL/KMS/InputVerifier addresses for chain 97. Only the RPC is overridden.
-  const chain = { ...m.chains.bscTestnet, network: RPC_URL };
+  // ACL/KMS/InputVerifier addresses for chain 97. Only the RPC is overridden: the SDK's own host-chain reads go
+  // through the public RPC fallback list (sdkNetwork), so a blocked publicnode does not break encrypt or decrypt.
+  // (keyVerification stays the preset's Sepolia URL string: the SDK requires a string there, see sdkNetwork.)
+  const chain = sdkChain(m.chains.bscTestnet);
   // Same public RPC fallback list as every other read (lib/rpc.ts).
   const publicClient = publicClients.client();
   const walletClient = createWalletClient({ account, chain: bscTestnet, transport: custom(ethereum) });

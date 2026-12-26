@@ -5,6 +5,7 @@ import {
   decidePending,
   DEFAULT_RECEIPT_POLL_MS,
   DEFAULT_RECEIPT_TIMEOUT_MS,
+  DROP_CONFIRM_GAP_MS,
   findPendingForWallet,
   loadPending,
   pendingKey,
@@ -137,7 +138,7 @@ describe("decidePending (lock release rules)", () => {
   });
 });
 
-type Step = { receipt?: ReceiptLite | null | "throw"; tx?: number | null; mined?: number; joined?: boolean | "throw" };
+type Step = { receipt?: ReceiptLite | null | "throw"; tx?: number | null; mined?: number; joined?: boolean | "throw"; seen?: boolean | "throw" };
 
 /** Fake RPC driven by a script of poll results; a virtual clock advances one pollMs per sleep. */
 function fakeDeps(steps: Step[]) {
@@ -165,6 +166,12 @@ function fakeDeps(steps: Step[]) {
       const j = cur().joined;
       if (j === "throw") throw new Error("HTTP 503 (hasEverJoined)");
       return j ?? false;
+    },
+    async isTxKnown() {
+      calls.push("seen");
+      const v = cur().seen;
+      if (v === "throw") throw new Error("HTTP 503 (getTransaction)");
+      return v ?? false;
     },
     now: () => clock,
     sleep: async (ms) => {
@@ -194,13 +201,15 @@ describe("watchPendingJoin", () => {
     expect(await watchPendingJoin(rec(), deps, { pollMs: 10, signal: signal() })).toEqual({ outcome: "reverted", receipt: bad });
   });
 
-  it("dropped: nonce learned, mined nonce passes it, receipt still missing after a re-check, hasEverJoined false", async () => {
+  it("dropped: nonce learned, mined nonce passes it, receipt still missing after a re-check, hasEverJoined false (confirmed twice, 5 s apart)", async () => {
     const { deps, calls } = fakeDeps([{ tx: 7, mined: 7 }, { tx: 7, mined: 8, joined: false }]);
     const nonces: number[] = [];
-    const r = await watchPendingJoin(rec(), deps, { pollMs: 10, signal: signal() }, { onNonce: (n) => nonces.push(n) });
+    const r = await watchPendingJoin(rec(), deps, { pollMs: DROP_CONFIRM_GAP_MS, signal: signal() }, { onNonce: (n) => nonces.push(n) });
     expect(r).toEqual({ outcome: "dropped" });
     expect(nonces).toEqual([7]);
-    expect(calls.slice(-3)).toEqual(["nonce", "receipt", "joined"]); // receipt re-checked, then hasEverJoined read
+    // receipt re-checked, then hasEverJoined read, then the tx looked up (not found)
+    expect(calls.slice(-4)).toEqual(["nonce", "receipt", "joined", "seen"]);
+    expect(calls.filter((c) => c === "seen")).toHaveLength(2); // two confirming checks
   });
 
   it("sped up: nonce passed, no receipt for our hash, hasEverJoined true -> replaced-joined", async () => {
@@ -219,6 +228,7 @@ describe("watchPendingJoin", () => {
       getTxNonce: async () => 7,
       getMinedNonce: async () => 7,
       getHasEverJoined: async () => (calls.push("joined"), true),
+      isTxKnown: async () => (calls.push("seen"), false),
       sleep: async () => {
         if (++polls === 10) ac.abort();
       },
@@ -252,6 +262,7 @@ describe("watchPendingJoin", () => {
       getHasEverJoined: async () => {
         throw new Error("HTTP 503");
       },
+      isTxKnown: async () => false,
       sleep: async () => {
         if (++polls === 15) ac.abort();
       },
@@ -268,6 +279,7 @@ describe("watchPendingJoin", () => {
       getTxNonce: async () => null,
       getMinedNonce: async () => 1_000,
       getHasEverJoined: async () => false,
+      isTxKnown: async () => false,
       sleep: async () => {
         if (++polls === 20) ac.abort();
       },
@@ -279,7 +291,7 @@ describe("watchPendingJoin", () => {
   it("a restored record (nonce already known, sentAt long ago) times out at once and can still be dropped", async () => {
     const { deps, calls } = fakeDeps([{ mined: 4 }, { mined: 5, joined: false }]);
     let timeouts = 0;
-    const r = await watchPendingJoin(rec({ nonce: 4, sentAt: -1_000_000 }), deps, { pollMs: 10, timeoutMs: 1_000, signal: signal() }, { onTimeout: () => timeouts++ });
+    const r = await watchPendingJoin(rec({ nonce: 4, sentAt: -1_000_000 }), deps, { pollMs: DROP_CONFIRM_GAP_MS, timeoutMs: 1_000, signal: signal() }, { onTimeout: () => timeouts++ });
     expect(r).toEqual({ outcome: "dropped" });
     expect(timeouts).toBe(1);
     expect(calls).not.toContain("tx");
@@ -290,5 +302,123 @@ describe("watchPendingJoin", () => {
     ac.abort();
     const { deps } = fakeDeps([{ receipt: ok }]);
     expect(await watchPendingJoin(rec(), deps, { signal: ac.signal })).toEqual({ outcome: "aborted" });
+  });
+});
+
+describe("watchPendingJoin: 'dropped' needs two confirming checks >= 5 s apart", () => {
+  const gone: Step = { tx: 7, mined: 8, joined: false, seen: false }; // nonce passed, no receipt, not joined, tx not found
+
+  /** Runs the watcher with an explicit per-poll clock: gaps[i] = ms added by the i-th sleep. Aborts after `maxPolls`. */
+  async function run(steps: Step[], gaps: number[], maxPolls = steps.length) {
+    const ac = new AbortController();
+    let i = 0;
+    let clock = 1_000;
+    const calls: string[] = [];
+    const errors: unknown[] = [];
+    const cur = () => steps[Math.min(i, steps.length - 1)];
+    const deps: WatchDeps = {
+      getReceipt: async () => {
+        calls.push("receipt");
+        const r = cur().receipt;
+        if (r === "throw") throw new Error("HTTP 503 (receipt)");
+        return r ?? null;
+      },
+      getTxNonce: async () => cur().tx ?? null,
+      getMinedNonce: async () => cur().mined ?? 0,
+      getHasEverJoined: async () => {
+        calls.push("joined");
+        const j = cur().joined;
+        if (j === "throw") throw new Error("HTTP 503 (hasEverJoined)");
+        return j ?? false;
+      },
+      isTxKnown: async () => {
+        calls.push("seen");
+        const v = cur().seen;
+        if (v === "throw") throw new Error("HTTP 503 (getTransaction)");
+        return v ?? false;
+      },
+      now: () => clock,
+      sleep: async () => {
+        clock += gaps[Math.min(i, gaps.length - 1)] ?? 0;
+        i++;
+        if (i >= maxPolls) ac.abort();
+      },
+    };
+    const r = await watchPendingJoin(rec({ nonce: 7 }), deps, { pollMs: 1, signal: ac.signal }, { onRpcError: (e) => errors.push(e) });
+    return { r, calls, errors, polls: i };
+  }
+
+  it("the gap is 5 s", () => {
+    expect(DROP_CONFIRM_GAP_MS).toBe(5_000);
+  });
+
+  it("1 confirming check does not mark dropped (stays locked)", async () => {
+    const { r } = await run([gone], [10_000], 1);
+    expect(r).toEqual({ outcome: "aborted" });
+  });
+
+  it("2 confirming checks less than 5 s apart do not mark dropped", async () => {
+    const { r, calls } = await run([gone, gone], [4_999], 2);
+    expect(r).toEqual({ outcome: "aborted" });
+    expect(calls.filter((c) => c === "seen")).toHaveLength(2);
+  });
+
+  it("2 confirming checks >= 5 s apart mark dropped", async () => {
+    const { r, polls } = await run([gone, gone], [5_000], 5);
+    expect(r).toEqual({ outcome: "dropped" });
+    expect(polls).toBe(1); // decided on the second check
+  });
+
+  it("several quick confirming checks: dropped only once 5 s have passed since the first", async () => {
+    const { r, polls } = await run([gone], [2_000], 10);
+    expect(r).toEqual({ outcome: "dropped" });
+    expect(polls).toBe(3); // checks at t=0, 2, 4 s: locked; t=6 s: dropped
+  });
+
+  it("a failed read in between keeps it locked and is not counted", async () => {
+    // check 1 confirms, check 2 fails (hasEverJoined HTTP 503) 6 s later: still locked, not counted
+    const a = await run([gone, { ...gone, joined: "throw" }], [6_000], 2);
+    expect(a.r).toEqual({ outcome: "aborted" });
+    expect(a.errors).toHaveLength(1);
+    // the same with the tx lookup failing, and with the receipt read failing
+    const b = await run([gone, { ...gone, seen: "throw" }], [6_000], 2);
+    expect(b.r).toEqual({ outcome: "aborted" });
+    expect(b.errors).toHaveLength(1);
+    const c = await run([gone, { ...gone, receipt: "throw" }], [6_000], 2);
+    expect(c.r).toEqual({ outcome: "aborted" });
+    // only failures after one confirming check: never dropped
+    const d = await run([gone, { ...gone, joined: "throw" }], [6_000], 20);
+    expect(d.r).toEqual({ outcome: "aborted" });
+    expect(d.errors).toHaveLength(19);
+  });
+
+  it("only failed reads from the start: never dropped", async () => {
+    const { r } = await run([{ ...gone, seen: "throw" }], [10_000], 20);
+    expect(r).toEqual({ outcome: "aborted" });
+  });
+
+  it("the tx showing up again resets the count", async () => {
+    // t=0 confirms, t=5 s the node knows the tx again (reset), t=10 s confirms (first of a new run): still locked
+    const a = await run([gone, { ...gone, seen: true }, gone], [5_000], 3);
+    expect(a.r).toEqual({ outcome: "aborted" });
+    // ...and a further confirming check 5 s after the new first one marks dropped
+    const b = await run([gone, { ...gone, seen: true }, gone, gone], [5_000], 10);
+    expect(b.r).toEqual({ outcome: "dropped" });
+    expect(b.polls).toBe(3);
+  });
+
+  it("the nonce no longer passed (e.g. reorg / lagging node) resets the count", async () => {
+    const a = await run([gone, { ...gone, mined: 7 }, gone], [5_000], 3);
+    expect(a.r).toEqual({ outcome: "aborted" });
+  });
+
+  it("hasEverJoined true after one confirming check -> replaced-joined", async () => {
+    const { r } = await run([gone, { ...gone, joined: true }], [1_000], 5);
+    expect(r).toEqual({ outcome: "replaced-joined" });
+  });
+
+  it("a receipt appearing after one confirming check -> joined", async () => {
+    const { r } = await run([gone, { ...gone, receipt: ok }], [1_000], 5);
+    expect(r).toEqual({ outcome: "joined", receipt: ok });
   });
 });
