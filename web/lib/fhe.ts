@@ -114,6 +114,23 @@ export async function userDecrypt(ethereum: EIP1193Provider, account: Address, h
   return out as Record<string, bigint | boolean | string>;
 }
 
+/**
+ * Public decryption of the round's winner handle (the ONLY publicly decryptable handle in ExitFair) with its KMS
+ * proof, for finalizePrice. Signer-independent (no wallet signature is asked); the SDK instance is the one bound
+ * to the connected account, with the public RPC fallback list for its own reads (sdkNetwork).
+ * Returns the cleartext bucket exactly as Zama returned it: the app never lets anyone type a price.
+ */
+export async function publicDecryptWinner(ethereum: EIP1193Provider, account: Address, winnerHandle: Hex): Promise<{ cleartext: number; proof: Hex }> {
+  const mock = e2eHooks()?.fhe?.publicDecrypt; // offline e2e build only (lib/e2e.ts); undefined in normal builds
+  const out = mock ? await mock([winnerHandle]) : await (await getSdk(ethereum, account)).decryption.decryptPublicValues([winnerHandle]);
+  const values = out.clearValues as Record<string, unknown>;
+  const raw = values[winnerHandle] ?? values[winnerHandle.toLowerCase()] ?? Object.values(values)[0];
+  if (raw === undefined || raw === null) throw new Error("Zama returned no value for the winner handle");
+  const n = BigInt(raw as bigint | string | number);
+  if (n < 0n || n > 255n) throw new Error(`Zama returned an out-of-range price bucket (${n})`);
+  return { cleartext: Number(n), proof: out.decryptionProof as Hex };
+}
+
 /** Classifies SDK errors for the UI. */
 export async function classifySdkError(e: unknown): Promise<"rejected" | "retryable" | "fatal"> {
   const m = await loadSdkModules();

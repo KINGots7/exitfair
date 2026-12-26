@@ -252,8 +252,10 @@ export default function Replay({ active }: { active: boolean }) {
               ))}
             </ul>
             <Source status={src.status} diffs={src.status === "differs" ? src.diffs : []} onCheck={check} />
-            <p data-testid="replay-list" data-verified={listOk ? (list.live ? "chain" : "saved") : "no"}>
-              {listOk
+            <p data-testid="replay-list" data-verified={src.status === "checking" ? "checking" : listOk ? (list.live ? "chain" : "saved") : "no"}>
+              {src.status === "checking"
+                ? "Checking the live chain…"
+                : listOk
                 ? list.live
                   ? `Public list: the stored ${REP.people.length}-wallet list for Rounds 1 and 2 matches the on-chain list root, read just now.`
                   : `Public list: the stored ${REP.people.length}-wallet list for Rounds 1 and 2 matches the root saved from chain. It could not be checked live just now, so it is not shown as verified on chain.`

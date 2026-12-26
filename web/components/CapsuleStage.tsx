@@ -7,9 +7,20 @@ import type { CapsuleState } from "@/hooks/useJoinFlow";
 import type { SceneApi } from "@/lib/scene/scene";
 import { useIdle } from "@/hooks/useIdle";
 
-type Props = { state: CapsuleState; label: string | null; pulse: number; busy: boolean; caption: string; paused?: boolean };
+type Props = {
+  state: CapsuleState;
+  label: string | null;
+  pulse: number;
+  busy: boolean;
+  caption: string;
+  paused?: boolean;
+  /** data-testid prefix: "capsule" on Join, "fund-capsule" on the Fund screen (both can be mounted at once). */
+  testId?: string;
+  /** Accessible name prefix. */
+  ariaPrefix?: string;
+};
 
-export default function CapsuleStage({ state, label, pulse, busy, caption, paused = false }: Props) {
+export default function CapsuleStage({ state, label, pulse, busy, caption, paused = false, testId = "capsule", ariaPrefix = "Your capsule" }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<SceneApi | null>(null);
   const [mode, setMode] = useState<"loading" | "3d" | "fallback">("loading");
@@ -91,18 +102,18 @@ export default function CapsuleStage({ state, label, pulse, busy, caption, pause
       <div
         className="scene"
         ref={host}
-        data-testid="capsule"
+        data-testid={testId}
         data-capsule-state={state}
         data-capsule-pulses={pulse}
         data-scene={mode}
         data-paused={paused ? "true" : "false"}
         data-calm={calm ? "true" : "false"}
         role="img"
-        aria-label={`Your capsule: ${caption}`}
+        aria-label={`${ariaPrefix}: ${caption}`}
       >
-        {mode !== "3d" && <FallbackCapsule open={lidOpen} label={label} />}
+        {mode !== "3d" && <FallbackCapsule open={lidOpen} label={label} testId={`${testId}-fallback`} />}
       </div>
-      <p className="jt" aria-live="polite" data-testid="capsule-caption">
+      <p className="jt" aria-live="polite" data-testid={`${testId}-caption`}>
         {caption}
       </p>
     </div>
@@ -110,9 +121,9 @@ export default function CapsuleStage({ state, label, pulse, busy, caption, pause
 }
 
 /** Static, non-animated drawing used while the 3D scene loads and whenever WebGL is unavailable. */
-function FallbackCapsule({ open, label }: { open: boolean; label: string | null }) {
+function FallbackCapsule({ open, label, testId }: { open: boolean; label: string | null; testId: string }) {
   return (
-    <svg className="flatcap" viewBox="0 0 200 200" aria-hidden="true" data-testid="capsule-fallback">
+    <svg className="flatcap" viewBox="0 0 200 200" aria-hidden="true" data-testid={testId}>
       <ellipse cx="100" cy="186" rx="62" ry="8" fill="#0c0d0e" opacity=".18" />
       {/* bottom half */}
       <path d="M38 118a62 62 0 0 0 124 0z" fill="#141516" />

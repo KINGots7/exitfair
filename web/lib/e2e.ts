@@ -11,12 +11,16 @@ export type E2EHooks = {
   fhe?: {
     encrypt(account: Address, bucket: number): Promise<{ handle: Hex; inputProof: Hex }>;
     decrypt(account: Address, handles: Hex[]): Promise<Record<string, bigint | boolean | string>>;
+    /** Stand-in for the Zama public decryption (Fund screen "Publish the price"). */
+    publicDecrypt?(handles: Hex[]): Promise<{ clearValues: Record<string, bigint | string | number>; decryptionProof: Hex }>;
   };
   /** Receipt polling interval / "not confirmed yet" timeout, so tests run in seconds. */
   receiptPollMs?: number;
   receiptTimeoutMs?: number;
   /** Live round refresh interval (default 15 s), so the failed-refresh test runs in seconds. */
   liveRefreshMs?: number;
+  /** Fund screen refresh interval (default 15 s). */
+  fundRefreshMs?: number;
 };
 
 declare global {

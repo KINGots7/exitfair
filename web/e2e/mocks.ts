@@ -16,6 +16,7 @@ import { ROUND_LEAVES, ROUND_LISTS } from "../lib/round-leaves";
 import { CUSDC_ADDRESS, EXITFAIR_ADDRESS } from "../lib/config";
 import record from "../lib/step2-record.json";
 import { JOIN_TEST_DEADLINE, RPC, RPCS } from "./helpers";
+import { FundSim, MOCK_PROOF, SimRevert } from "./fund-sim";
 
 /** Separate RPC the mock wallet forwards its reads to (so public RPC failures can be simulated independently). */
 export const WALLET_RPC = "https://wallet-rpc.test";
@@ -47,6 +48,7 @@ const KNOWN_METHODS = new Set([
   "eth_call",
 ]);
 const observerAbi = parseAbi(["function observerCount() view returns (uint256)"]);
+const SIM_TOKEN_ABI = parseAbi(["function approve(address spender, uint256 amount) returns (bool)", "function mint(address to, uint256 amount)"]);
 const ZERO32 = ("0x" + "0".repeat(64)) as Hex;
 
 /** Deterministic encrypted-value handles per wallet (what minBucketOf / remainingClaimOf / lastPayoutOf return). */
@@ -59,7 +61,7 @@ export function handlesOf(addr: string) {
   };
 }
 
-type Tx = { hash: Hex; from: string; nonce: number; outcome: "pending" | "success" | "reverted" | "dropped"; block?: number };
+type Tx = { hash: Hex; from: string; nonce: number; outcome: "pending" | "success" | "reverted" | "dropped"; block?: number; to?: string; data?: Hex };
 
 export class MockChain {
   joined = new Set<string>();
@@ -110,6 +112,14 @@ export class MockChain {
   history = false;
   /** Every ExitFair eth_call function name, in order. */
   calls: string[] = [];
+  /**
+   * Fund screen simulator (e2e/fund-sim.ts). When set it answers ExitFair's public round reads, the fund-screen
+   * writes (dry runs revert with the contract's custom errors), the test USDC and the cUSDC controls; mining a
+   * tx applies its effect, or reverts it if it is no longer valid (someone else did the step first).
+   */
+  sim: FundSim | null = null;
+  /** Mine every tx as soon as it is sent (status from the simulator when `sim` is set). */
+  autoMine = false;
   /** While set, requests that read currentRoundId() wait for it (the round load is held; see holdRound()). */
   private roundGate: Promise<void> | null = null;
 
@@ -147,7 +157,20 @@ export class MockChain {
     t.outcome = status;
     t.block = this.block;
     this.bump(t.from);
-    if (status === "success") this.joined.add(t.from);
+    // Fund screen txs: the simulator applies the effect now, or the tx reverts (e.g. the step was already done).
+    if (status === "success" && this.sim && t.to && t.data && !this.sim.apply(t.from, t.to, t.data)) t.outcome = "reverted";
+    if (status === "success" && !this.sim) this.joined.add(t.from);
+  }
+  /** Sent txs whose calldata starts with this function's selector (fund-screen tests count sends per action). */
+  sentCalls(functionName: string): Tx[] {
+    return this.txs.filter((t) => {
+      if (!t.data) return false;
+      try {
+        return decodeFunctionData({ abi: [...exitFairAbi, ...SIM_TOKEN_ABI], data: t.data }).functionName === functionName;
+      } catch {
+        return false;
+      }
+    });
   }
   /**
    * Replace a pending tx: another tx with the same nonce is mined, ours never gets a receipt.
@@ -170,19 +193,23 @@ export class MockChain {
         return toHex(this.block);
       case "eth_getBalance":
         return toHex(this.balance);
-      case "eth_estimateGas":
+      case "eth_estimateGas": {
+        const p = (params[0] ?? {}) as { to?: string; data?: Hex; input?: Hex; from?: string };
+        if (this.sim && p.to && (p.data ?? p.input)) this.sim.call(p.from ?? "", p.to, (p.data ?? p.input)!); // a revert throws
         return toHex(300_000);
+      }
       case "eth_gasPrice":
         return toHex(1_000_000_000);
       case "eth_getTransactionCount":
         return toHex(this.minedNonce.get(String(params[0]).toLowerCase()) ?? 0);
       case "eth_sendTransaction": {
-        const p = params[0] as { from: string };
+        const p = params[0] as { from: string; to?: string; data?: Hex; input?: Hex };
         const from = p.from.toLowerCase();
         const nonce = (this.minedNonce.get(from) ?? 0) + this.txs.filter((t) => t.from === from && t.outcome === "pending").length;
         const hash = keccak256(toHex(`${from}:${nonce}:${this.txs.length}`));
-        this.txs.push({ hash, from, nonce, outcome: "pending" });
+        this.txs.push({ hash, from, nonce, outcome: "pending", to: p.to?.toLowerCase(), data: p.data ?? p.input });
         if (this.failAfterSend) this.failing = true;
+        if (this.autoMine) this.mine(hash, "success");
         return hash;
       }
       case "eth_getTransactionByHash": {
@@ -235,7 +262,14 @@ export class MockChain {
     }
   }
 
-  private call({ to, data }: { to: string; data: Hex }): Hex {
+  private call({ to, data, from }: { to: string; data: Hex; from?: string }): Hex {
+    if (this.sim) {
+      const r = this.sim.call(from ?? "", to, data); // a revert throws SimRevert (answered as JSON-RPC code 3)
+      if (r !== undefined) {
+        if (to.toLowerCase() === EXITFAIR_ADDRESS.toLowerCase()) this.calls.push(decodeFunctionData({ abi: exitFairAbi, data }).functionName);
+        return r;
+      }
+    }
     if (to.toLowerCase() === CUSDC_ADDRESS.toLowerCase()) return encodeFunctionResult({ abi: observerAbi, functionName: "observerCount", result: 2n });
     if (to.toLowerCase() !== EXITFAIR_ADDRESS.toLowerCase()) throw new Error(`eth_call to ${to}`);
     const { functionName, args } = decodeFunctionData({ abi: exitFairAbi, data });
@@ -312,6 +346,7 @@ export class MockChain {
     try {
       return { jsonrpc: "2.0", id: body.id, result: this.result(body.method, body.params ?? []) };
     } catch (e) {
+      if (e instanceof SimRevert) return { jsonrpc: "2.0", id: body.id, error: { code: 3, message: "execution reverted", data: e.data } };
       return { jsonrpc: "2.0", id: body.id, error: { code: -32000, message: (e as Error).message } };
     }
   }
@@ -424,6 +459,10 @@ export type WalletOpts = {
   delays?: { accounts?: number; chainId?: number };
   /** Where the wallet forwards reads (default: the first public RPC, like a wallet using the same node). */
   rpc?: string;
+  /** Price bucket the public-decryption stand-in returns (Fund screen "Publish the price"); default 4. */
+  publicWinner?: number;
+  /** Fund screen refresh interval in ms (default: the app's 15 s). */
+  fundRefreshMs?: number;
 };
 
 /**
@@ -433,7 +472,7 @@ export type WalletOpts = {
  */
 export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
   await page.addInitScript(
-    ({ address, late, eip6963Only, decryptValues, rpc, receiptPollMs, receiptTimeoutMs, chainId, delays }) => {
+    ({ address, late, eip6963Only, decryptValues, rpc, receiptPollMs, receiptTimeoutMs, chainId, delays, publicWinner, mockProof, fundRefreshMs }) => {
       const delay = (ms: number | undefined) => (ms ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
       type Fn = (a: unknown) => void;
       const listeners: Record<string, Fn[]> = {};
@@ -463,6 +502,8 @@ export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
       const calls: string[] = [];
       /** Encryptions the app started through the FHE stand-in. */
       let encrypts = 0;
+      /** Public decryptions the app asked the stand-in for. */
+      let publicDecrypts = 0;
       const forward = async (method: string, params?: unknown[]) => {
         const r = await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: id++, method, params: params ?? [] }) });
         const j = await r.json();
@@ -489,6 +530,8 @@ export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
             case "eth_sendTransaction": {
               const from = String((params?.[0] as { from?: string })?.from ?? "").toLowerCase();
               await pass("send");
+              // fw.hold(page, "reject-send"): the user presses Reject in the wallet.
+              if (holds.has("reject-send")) throw err(4001, "User rejected the request.");
               return forward(method, [{ ...(params?.[0] as object), from }]);
             }
             case "eth_signTypedData_v4":
@@ -540,12 +583,19 @@ export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
         inject,
         calls,
         encrypts: () => encrypts,
+        publicDecrypts: () => publicDecrypts,
       };
       // FHE stand-in (lib/e2e.ts; ignored by normal builds).
       (window as unknown as { __EXITFAIR_E2E__: unknown }).__EXITFAIR_E2E__ = {
         receiptPollMs,
         receiptTimeoutMs,
+        ...(fundRefreshMs ? { fundRefreshMs } : {}),
         fhe: {
+          async publicDecrypt(handles: string[]) {
+            publicDecrypts++;
+            await pass("public-decrypt");
+            return { clearValues: Object.fromEntries(handles.map((h) => [h, String(publicWinner)])), decryptionProof: mockProof };
+          },
           async encrypt(_account: string, bucket: number) {
             encrypts++;
             await pass("encrypt");
@@ -576,6 +626,9 @@ export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
       receiptTimeoutMs: opts.receiptTimeoutMs ?? 30_000,
       chainId: opts.chainId ?? "0x61",
       delays: opts.delays ?? {},
+      publicWinner: opts.publicWinner ?? 4,
+      mockProof: MOCK_PROOF,
+      fundRefreshMs: opts.fundRefreshMs ?? 0,
     },
   );
 }

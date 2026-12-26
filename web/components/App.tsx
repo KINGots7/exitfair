@@ -5,16 +5,20 @@ import JoinPanel from "./JoinPanel";
 import Honesty from "./Honesty";
 import Replay from "./Replay";
 import LiveRound from "./LiveRound";
+import FundPanel from "./FundPanel";
+import { useWallet } from "@/hooks/useWallet";
 
-type View = "replay" | "join" | "round";
-const VIEWS: { id: View; label: string }[] = [
+type View = "replay" | "join" | "round" | "fund";
+/** The top menu keeps 3 tabs. The Fund screen (#fund) is linked from the footer only. */
+const VIEWS: { id: Exclude<View, "fund">; label: string }[] = [
   { id: "replay", label: "Replay" },
   { id: "join", label: "Join" },
   { id: "round", label: "Live round" },
 ];
+const TITLES: Record<View, string> = { replay: "Replay", join: "Join", round: "Live round", fund: "Fund" };
 
-/** Home (no hash, or #replay) is the Replay. #join and #round open Join and Live round. */
-const viewFromHash = (h: string): View => (h === "#join" ? "join" : h === "#round" ? "round" : "replay");
+/** Home (no hash, or #replay) is the Replay. #join, #round and #fund open Join, Live round and Fund. */
+const viewFromHash = (h: string): View => (h === "#join" ? "join" : h === "#round" ? "round" : h === "#fund" ? "fund" : "replay");
 
 export default function App() {
   /** null until the hash has been read in the browser: the server render shows the home page (Replay), but no tab
@@ -22,7 +26,9 @@ export default function App() {
   const [view, setView] = useState<View | null>(null);
   /** Live round mounts the first time it is shown, then stays mounted (hidden + inert) like Join. Replay (home) is
    *  always mounted; its chain check and 3D scene only start once it is shown. */
-  const [seen, setSeen] = useState<Record<View, boolean>>({ replay: true, join: true, round: false });
+  const [seen, setSeen] = useState<Record<View, boolean>>({ replay: true, join: true, round: false, fund: false });
+  /** One wallet connection for the whole page, shared by Join and Fund. */
+  const wallet = useWallet();
   useEffect(() => {
     const route = () => {
       const v = viewFromHash(window.location.hash);
@@ -34,7 +40,7 @@ export default function App() {
     return () => window.removeEventListener("hashchange", route);
   }, []);
   useEffect(() => {
-    if (view) document.title = `ExitFair · ${VIEWS.find((v) => v.id === view)!.label}`;
+    if (view) document.title = `ExitFair · ${TITLES[view]}`;
   }, [view]);
 
   return (
@@ -64,7 +70,7 @@ export default function App() {
             pending join, decrypted values) survive tab switches. Off the Join tab it is hidden (display: none, out
             of the accessibility tree, not focusable) and inert, and its 3D scene is paused. */}
         <div data-testid="join-view" hidden={view !== "join"} inert={view !== "join"}>
-          <JoinPanel active={view === "join"} />
+          <JoinPanel active={view === "join"} wallet={wallet} />
         </div>
         {/* Replay and Live round follow the same rule once mounted: hidden + inert off their tab, 3D scene paused
             (only the shown tab's scene draws), Live round refreshes only while shown. */}
@@ -76,6 +82,12 @@ export default function App() {
         {seen.round && (
           <div data-testid="round-tab" hidden={view !== "round"} inert={view !== "round"}>
             <LiveRound active={view === "round"} />
+          </div>
+        )}
+        {/* Fund mounts the first time it is shown, then stays mounted (hidden + inert) like the other screens. */}
+        {seen.fund && (
+          <div data-testid="fund-tab" hidden={view !== "fund"} inert={view !== "fund"}>
+            <FundPanel active={view === "fund"} wallet={wallet} />
           </div>
         )}
       </main>
@@ -91,6 +103,9 @@ export default function App() {
           </a>
           <a href="https://github.com/KINGots7/exitfair" target="_blank" rel="noreferrer">
             GitHub
+          </a>
+          <a href="#fund" data-testid="footer-fund" aria-current={view === "fund" ? "page" : undefined}>
+            Fund
           </a>
         </div>
       </footer>

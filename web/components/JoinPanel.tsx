@@ -17,6 +17,8 @@ import {
 } from "@/lib/format";
 import { formatEther } from "viem";
 import { useJoinFlow } from "@/hooks/useJoinFlow";
+import type { Wallet } from "@/hooks/useWallet";
+import { liveStatus } from "@/lib/live-round";
 import CapsuleStage from "./CapsuleStage";
 import ErrorBox from "./ErrorBox";
 
@@ -46,8 +48,8 @@ function fmtDeadline(ts: bigint) {
 }
 
 /** `active` = the Join tab is shown. While false the panel is hidden by App (state kept) and the 3D scene is paused. */
-export default function JoinPanel({ active = true }: { active?: boolean }) {
-  const f = useJoinFlow();
+export default function JoinPanel({ active = true, wallet: w }: { active?: boolean; wallet: Wallet }) {
+  const f = useJoinFlow(w);
   const { wallet, round, eligibility } = f;
   const roundId = round?.id.toString();
   const [copied, setCopied] = useState(false);
@@ -202,7 +204,8 @@ export default function JoinPanel({ active = true }: { active?: boolean }) {
                 ) : (
                   <>
                     <span data-testid="round-state" data-state={round.state}>
-                      {roundStateLabel(round.state)}
+                      {/* Same words as Live round (lib/live-round.ts): a Settled round with a price is "Finished". */}
+                      {round.state === 1 ? roundStateLabel(round.state) : liveStatus({ ...round, settleCursor: 0n }, 0).label}
                     </span>
                     {round.state === 1 && (
                       <>

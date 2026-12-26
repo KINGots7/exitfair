@@ -16,6 +16,7 @@ import {
   type ReceiptLite,
   type WatchDeps,
 } from "@/lib/pending-tx";
+import { clearFundPending, FUND_PENDING_PREFIX, fundPendingKey, loadFundPending, saveFundPending, watchPendingTx, type PendingFund } from "@/lib/pending-tx";
 
 const C = "0x5B5FcA6321234E7c206Da9Cf83d0FA8A41309Fe7";
 const A = "0x4692A6D8eAd58ad8ef05B9DF8f7E28fA1B863E1d";
@@ -420,5 +421,79 @@ describe("watchPendingJoin: 'dropped' needs two confirming checks >= 5 s apart",
   it("a receipt appearing after one confirming check -> joined", async () => {
     const { r } = await run([gone, { ...gone, receipt: ok }], [1_000], 5);
     expect(r).toEqual({ outcome: "joined", receipt: ok });
+  });
+});
+
+// ------------------------------------------------------------------------------------- Fund screen transactions
+
+describe("pending fund tx (separate from joins)", () => {
+  const frec = (o: Partial<PendingFund> = {}): PendingFund => ({ hash: H1, roundId: "4", wallet: A.toLowerCase(), sentAt: 1_000, action: "payout", cursor: "10", ...o });
+
+  it("one record per contract under its own key; never seen by the join lookups", () => {
+    const s = memStorage();
+    expect(saveFundPending(s, C, frec({ wallet: A }))).toBe(true);
+    expect(fundPendingKey(C)).toBe(`${FUND_PENDING_PREFIX}${C.toLowerCase()}`);
+    expect(loadFundPending(s, C)).toEqual(frec());
+    expect(findPendingForWallet(s, C, A)).toBeNull(); // a pending fund tx does not lock Join
+    savePending(s, C, rec());
+    expect(loadFundPending(s, C)?.action).toBe("payout"); // and a pending join does not touch it
+    clearFundPending(s, C, H2); // another hash: kept
+    expect(loadFundPending(s, C)).not.toBeNull();
+    clearFundPending(s, C, H1);
+    expect(loadFundPending(s, C)).toBeNull();
+    expect(findPendingForWallet(s, C, A)?.hash).toBe(H1);
+  });
+
+  it("corrupt records are ignored", () => {
+    const s = memStorage();
+    s.setItem(fundPendingKey(C), "{nope");
+    expect(loadFundPending(s, C)).toBeNull();
+    s.setItem(fundPendingKey(C), JSON.stringify({ hash: H1, roundId: "4", wallet: A, sentAt: 1 }));
+    expect(loadFundPending(s, C)).toBeNull(); // no action
+  });
+
+  const base = (o: Partial<Parameters<typeof watchPendingTx>[1]> = {}) => {
+    let t = 0;
+    return {
+      getReceipt: async () => null,
+      getTxNonce: async () => 5,
+      getMinedNonce: async () => 6,
+      isTxKnown: async () => false,
+      isDone: async () => false,
+      now: () => (t += 3_000),
+      sleep: async () => {},
+      ...o,
+    };
+  };
+
+  it("receipt success / reverted", async () => {
+    const r: ReceiptLite = { status: "success", blockNumber: 9n, gasUsed: 1n };
+    expect((await watchPendingTx(frec(), base({ getReceipt: async () => r }), { signal: new AbortController().signal })).outcome).toBe("success");
+    const rv: ReceiptLite = { ...r, status: "reverted" };
+    expect((await watchPendingTx(frec(), base({ getReceipt: async () => rv }), { signal: new AbortController().signal })).outcome).toBe("reverted");
+  });
+
+  it("nonce moved + step done -> replaced-done; step not done -> dropped only after two checks >= 5 s apart", async () => {
+    expect((await watchPendingTx(frec(), base({ isDone: async () => true }), { signal: new AbortController().signal })).outcome).toBe("replaced-done");
+    let checks = 0;
+    const r = await watchPendingTx(frec(), base({ isDone: async () => (checks++, false) }), { signal: new AbortController().signal });
+    expect(r.outcome).toBe("dropped");
+    expect(checks).toBeGreaterThanOrEqual(2);
+  });
+
+  it("a failed 'is it done' read keeps the lock (polling continues)", async () => {
+    const ac = new AbortController();
+    let n = 0;
+    const p = watchPendingTx(
+      frec(),
+      base({
+        isDone: async () => {
+          if (++n >= 4) ac.abort();
+          throw new Error("rpc down");
+        },
+      }),
+      { signal: ac.signal },
+    );
+    expect((await p).outcome).toBe("aborted");
   });
 });

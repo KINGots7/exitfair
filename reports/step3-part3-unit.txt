@@ -1,0 +1,57 @@
+## npx tsc --noEmit
+exit 0
+
+## npm run build
+
+> exitfair-web@0.4.0-part1 prebuild
+> npm run copy-worker
+
+
+> exitfair-web@0.4.0-part1 copy-worker
+> node scripts/copy-worker.mjs
+
+copied @zama-fhe/sdk@3.10.0 encrypt.worker.js -> public/zama/
+
+> exitfair-web@0.4.0-part1 build
+> next build
+
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 30ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 683ms
+  Running TypeScript ...
+  Finished TypeScript in 3.0s ...
+  Collecting page data using 5 workers ...
+  Generating static pages using 5 workers (0/4) ...
+  Generating static pages using 5 workers (1/4) 
+  Generating static pages using 5 workers (2/4) 
+  Generating static pages using 5 workers (3/4) 
+✓ Generating static pages using 5 workers (4/4) in 202ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+└ ○ /icon.svg
+
+
+○  (Static)  prerendered as static content
+
+exit 0
+
+## npm test
+
+> exitfair-web@0.4.0-part1 test
+> vitest run
+
+
+ RUN  v5.1.2 /workspace/exitfair/web
+
+
+ Test Files  15 passed (15)
+      Tests  198 passed (198)
+   Start at  14:32:40
+   Duration  7.13s (tests 68%, import 29%, transform 2%)
+
+exit 0

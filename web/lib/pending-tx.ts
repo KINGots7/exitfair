@@ -271,3 +271,84 @@ export async function watchPendingJoin(
   }
   return { outcome: "aborted" };
 }
+
+// ------------------------------------------------------------------------------------------- Fund screen txs
+// Fund screen transactions (approve, mint, openRound, closeRound, finalizePrice, settleBatch, rebuildBatch) use the
+// same lock rules as a join, under their OWN key so they never interfere with a pending join: ONE pending fund
+// transaction per contract in this browser, whatever wallet is connected (any wallet may run a round step, so a
+// switch to another wallet must not allow a second send of the same step). The record names the sending wallet;
+// its nonce is what the dropped/replaced check reads.
+
+export const FUND_PENDING_PREFIX = "exitfair:pending-fund:";
+
+export type PendingFund = PendingJoin & {
+  /** lib/fund.ts FundAction. */
+  action: string;
+  /** settleCursor / rebuildCursor when sent (decimal), for payout / prepare. */
+  cursor?: string;
+  /** approve: the exact allowance asked for; mint: the USDC balance it should reach (decimal base units). */
+  target?: string;
+  /** openRound: the list root sent. */
+  root?: string;
+};
+
+export function fundPendingKey(contract: string): string {
+  return `${FUND_PENDING_PREFIX}${contract.toLowerCase()}`;
+}
+
+export function saveFundPending(s: KV | null, contract: string, rec: PendingFund): boolean {
+  if (!s) return false;
+  try {
+    s.setItem(fundPendingKey(contract), JSON.stringify({ ...rec, wallet: rec.wallet.toLowerCase() }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadFundPending(s: KV | null, contract: string): PendingFund | null {
+  if (!s) return null;
+  try {
+    const raw = s.getItem(fundPendingKey(contract));
+    if (!raw) return null;
+    const r = JSON.parse(raw) as Partial<PendingFund>;
+    const base = parse(raw, String(r.wallet ?? ""));
+    if (!base || typeof r.action !== "string") return null;
+    const out: PendingFund = { ...base, action: r.action };
+    for (const k of ["cursor", "target", "root"] as const) if (typeof r[k] === "string") out[k] = r[k];
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** Removes the fund record only if it still holds this hash. */
+export function clearFundPending(s: KV | null, contract: string, hash: string): void {
+  if (!s) return;
+  try {
+    const cur = loadFundPending(s, contract);
+    if (!cur || cur.hash.toLowerCase() === hash.toLowerCase()) s.removeItem(fundPendingKey(contract));
+  } catch {
+    /* ignore */
+  }
+}
+
+export type TxWatchDeps = Omit<WatchDeps, "getHasEverJoined"> & {
+  /** True once the step this tx was sent for has happened on chain (by this tx, a replacement, or anyone else). */
+  isDone(): Promise<boolean>;
+};
+
+export type TxWatchResult = { outcome: "success" | "reverted" | "replaced-done" | "dropped"; receipt?: ReceiptLite } | { outcome: "aborted" };
+
+/**
+ * watchPendingJoin with "has the step happened" in place of hasEverJoined: same receipt polling, same nonce rule,
+ * same two-check dropped confirmation, same "a failed read keeps the lock".
+ */
+export async function watchPendingTx(rec: PendingJoin, deps: TxWatchDeps, opts: Parameters<typeof watchPendingJoin>[2], ev: WatchEvents = {}): Promise<TxWatchResult> {
+  const { isDone, ...rest } = deps;
+  const r = await watchPendingJoin(rec, { ...rest, getHasEverJoined: () => isDone() }, opts, ev);
+  if (r.outcome === "aborted") return r;
+  if (r.outcome === "joined") return { outcome: "success", receipt: r.receipt };
+  if (r.outcome === "replaced-joined") return { outcome: "replaced-done" };
+  return r.outcome === "reverted" ? { outcome: "reverted", receipt: r.receipt } : { outcome: "dropped" };
+}

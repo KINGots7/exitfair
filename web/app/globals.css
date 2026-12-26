@@ -118,3 +118,21 @@ h3{font-size:20px;margin:0 0 10px}
 .note2{font-size:15px;color:var(--soft);margin-top:12px}
 .err.soft{animation:none}
 @media(max-width:420px){.pod{min-width:0;padding-inline:2px;font-size:14px}.pod small{font-size:12px}}
+
+/* Fund screen (same ash, black and white style as Join). */
+.fund .fh{font-size:clamp(28px,4.4vw,40px);margin-bottom:8px}
+.fund .nx{font-weight:650;margin:-4px 0 14px}
+.fund .fl{display:block;margin:20px 0 8px;padding:0}.fund .fl b{display:block}.fund .fl span{display:block;font-size:15px;color:var(--soft)}
+.fund legend.fl{grid-column:1/-1}
+.fund .ta,.fund .tx{display:block;width:100%;min-height:48px;border:1.5px solid #10111259;border-radius:14px;padding:10px 12px;background:#fff;font-size:16px}
+.fund .ta{font:15px/1.5 ui-monospace,monospace;resize:vertical}
+.fund .probs{margin:14px 0 0;padding-left:20px;font-weight:650}.fund .probs li{margin-top:4px;overflow-wrap:anywhere}
+.fund .note{background:var(--pale);border-radius:14px;padding:12px 14px;margin:12px 0;overflow-wrap:anywhere}
+.fund .warn{background:var(--ink);color:#fff;border-radius:14px;padding:12px 14px;margin:16px 0;font-weight:700}
+.fund .pub{margin-top:12px;background:var(--pale);border-radius:14px;padding:4px 14px 14px;overflow-wrap:anywhere}.fund .pub .plain{background:#fff}
+.fund .root{font:13px/1.4 ui-monospace,monospace;overflow-wrap:anywhere;word-break:break-all}
+.fund .st.bad{color:var(--ink);font-weight:700}
+.fund .clock.sm{font-size:clamp(30px,8vw,56px);text-align:left;margin:6px 0}
+.fund .prog.l{margin:12px 0 0;max-width:none;background:var(--pale)}
+.fund .facts{margin-top:22px}.fund .facts code{font:14px ui-monospace,monospace}
+.fund h3{margin-top:18px}

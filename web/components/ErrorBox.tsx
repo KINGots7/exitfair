@@ -1,10 +1,20 @@
 "use client";
-import type { ErrorView } from "@/lib/errors";
+/** What the box shows (lib/errors.ts ErrorView and lib/fund-errors.ts FundErrorView both fit). */
+export type BoxView = {
+  kind: string;
+  title: string;
+  body: string;
+  action: string;
+  actionLabel: string;
+  actionDisabled?: boolean;
+  link?: { href: string; label: string; testId: string };
+  detail?: string;
+};
 
-/** Solid black box, white text, one clear next action. */
-export default function ErrorBox({ view, onAction, busy, testId }: { view: ErrorView; onAction: () => void; busy?: boolean; testId?: string }) {
+/** Solid black box, white text, one clear next action. `boxTestId` / `testId`: test ids of the box and its button. */
+export default function ErrorBox({ view, onAction, busy, testId, boxTestId = "error-message" }: { view: BoxView; onAction: () => void; busy?: boolean; testId?: string; boxTestId?: string }) {
   return (
-    <div className="err" data-testid="error-message" data-kind={view.kind}>
+    <div className="err" data-testid={boxTestId} data-kind={view.kind}>
       <b>{view.title}</b>
       <span>{view.body}</span>
       {view.detail && <small className="errd">Details: {view.detail}</small>}

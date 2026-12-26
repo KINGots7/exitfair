@@ -12,7 +12,7 @@ import { classifyError, errorDetail, type ErrorKind, type Phase } from "@/lib/er
 import { EXITFAIR_ADDRESS } from "@/lib/config";
 import { e2eHooks } from "@/lib/e2e";
 import { browserStorage, clearPending, findPendingForWallet, savePending, watchPendingJoin, type PendingJoin } from "@/lib/pending-tx";
-import { useWallet } from "./useWallet";
+import type { Wallet } from "./useWallet";
 import { useRound } from "./useRound";
 import { useIdle } from "./useIdle";
 
@@ -52,8 +52,8 @@ const MAX_AUTO_RETRIES = 3;
 /** Shown while a sent join has no receipt yet and the watcher hit a timeout or an RPC error. */
 export type PendingNote = { reason: "timeout" | "rpc"; detail?: string };
 
-export function useJoinFlow() {
-  const wallet = useWallet();
+/** `wallet` is the page's one useWallet() (components/App.tsx), shared with the Fund screen. */
+export function useJoinFlow(wallet: Wallet) {
   const { account, rightChain, joined, balance } = wallet;
   const { round, error: roundErr, loading: roundLoading, slow: roundSlow, now, reload: reloadRound } = useRound();
   const idle = useIdle();

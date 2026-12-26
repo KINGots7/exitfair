@@ -279,3 +279,5 @@ export function useWallet() {
     refreshAccount,
   };
 }
+
+export type Wallet = ReturnType<typeof useWallet>;
