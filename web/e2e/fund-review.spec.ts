@@ -56,7 +56,7 @@ test("deadline: more than 7 days away (or 2062) is refused; exactly 7 days passe
   await expect(page.getByTestId("fund-deadline-local")).toContainText("Joining closes");
   await expect(page.getByTestId("fund-settings-next")).toBeEnabled();
   await page.getByTestId("fund-settings-next").click();
-  await expect(page.getByTestId("fund-review-duration")).toHaveText(/^Open for (7 days|6 days 23 hours 59 minutes)$/);
+  await expect(page.getByTestId("fund-review-duration")).toHaveText(/^(7 days|6 days 23 hours 59 minutes)$/);
   expect(chain.txs).toHaveLength(0);
   await fundDone(errors, chain);
 });
@@ -118,7 +118,7 @@ test("review for Round 6: only the new cap and budget, 'Last round' capsule, ope
   await expect(view.getByText("$100", { exact: true })).toHaveCount(0);
   await expect(page.getByTestId("fund-capsule-caption")).toHaveText("Last round: 20¢");
   // How long the round stays open, and that it can't be changed.
-  await expect(page.getByTestId("fund-review-duration")).toHaveText(/^Open for 2 hours (14|15) minutes$/);
+  await expect(page.getByTestId("fund-review-duration")).toHaveText(/^2 hours (14|15) minutes$/);
   await expect(page.getByTestId("fund-deadline-warning")).toHaveText("The deadline can't be changed, and the round can't be closed before it.");
   // Buttons as steps.
   await expect(page.getByTestId("fund-approve-button")).toHaveText("1. Approve $250.50");

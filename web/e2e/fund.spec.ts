@@ -2,8 +2,9 @@
 // public RPCs, the wallet is the mock EIP-1193 provider (no keys), public decryption is the build-time-gated stand-in
 // of lib/e2e.ts. Never touches the live round.
 import { expect, test, type Page } from "@playwright/test";
-import { checkLayout, randomAddress, RPCS } from "./helpers";
-import { everShown, fw, installMockWallet, MockChain } from "./mocks";
+import { getAddress } from "viem";
+import { checkLayout, connect, FAY, JOIN_TEST_NOW, randomAddress, RPCS, waitForRound } from "./helpers";
+import { everShown, fw, installMockWallet, joinTestChain, MockChain } from "./mocks";
 import { fundChain, fundDone, listText, nonceKnown, localIn, openFund, people, ROUND4_PEOPLE, SIM_FUND, type FundPreset } from "./fund-helpers";
 import { ROUND_LISTS } from "../lib/round-leaves";
 import { MOCK_PROOF } from "./fund-sim";
@@ -180,7 +181,7 @@ test("list: bad addresses, duplicates, zero claims and > 4 decimals are rejected
   await fundDone(errors, chain);
 });
 
-test("list: people count, total claims, root; who already joined carries over and keeps the old claim", async ({ page }) => {
+test("list: people count, total claims, root; who already joined carries over with the claim they joined with", async ({ page }) => {
   const { chain } = fundChain("settled-rebuilt");
   const errors = await openFund(page, chain);
   await page.getByTestId("fund-list-input").fill(ROUND5_TEXT);
@@ -192,7 +193,7 @@ test("list: people count, total claims, root; who already joined carries over an
   const rows = page.getByTestId("fund-person");
   await expect(rows).toHaveCount(8);
   await expect(rows.nth(0)).toHaveAttribute("data-joined", "true");
-  await expect(rows.nth(0)).toContainText("Already joined: carries over and keeps the $2,000 claim");
+  await expect(rows.nth(0)).toContainText("Already joined: carries over. Joined with a $2,000 claim. What's left is private.");
   await expect(rows.nth(7)).toHaveAttribute("data-joined", "false");
   await expect(rows.nth(7)).toContainText("New");
   // A different claim for someone who already joined is named and blocks the list.
@@ -202,6 +203,90 @@ test("list: people count, total claims, root; who already joined carries over an
   await expect(page.getByTestId("fund-list-errors")).toHaveText(/Line 6: 0x4692…3E1d already joined with a \$1,500 claim and keeps it\. Write \$1,500 on this line\./);
   await expect(page.getByTestId("fund-list-next")).toBeDisabled();
   await fundDone(errors, chain);
+});
+
+test("list: someone who already joined but is not in this app's stored lists carries over, claim not checked here", async ({ page }) => {
+  const extra = getAddress(randomAddress());
+  const { chain } = fundChain("settled-rebuilt", { participants: [...ROUND4_PEOPLE, extra] });
+  const errors = await openFund(page, chain);
+  await page.getByTestId("fund-list-input").fill(`${ROUND5_TEXT}\n${extra}, 700`);
+  await page.getByTestId("fund-list-check").click();
+  await expect(page.getByTestId("fund-list-count")).toHaveText("9");
+  const row = page.locator(`[data-testid="fund-person"][data-address="${extra}"]`);
+  await expect(row).toHaveAttribute("data-joined", "true");
+  await expect(row).toContainText("$700 · Already joined: carries over. Their claim isn't in this app's stored lists, so it's not checked here.");
+  // People who are in the stored lists still show their own stored claim.
+  await expect(page.getByTestId("fund-person").nth(0)).toContainText("Joined with a $2,000 claim. What's left is private.");
+  await fundDone(errors, chain);
+});
+
+// --------------------------------------------------------------------------------------------- price buttons style
+
+const TRANSPARENT = "rgba(0, 0, 0, 0)";
+
+for (const width of [390, 320])
+  test(`price cap legend is plain text (no button background) and doesn't overlap the options @ ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const { chain } = fundChain("settled-rebuilt");
+    const errors = await openFund(page, chain);
+    await listToSettings(page);
+    const legend = page.locator('[data-testid="fund-cap"] legend');
+    const legendSpan = legend.locator("span");
+    await expect(legendSpan).toHaveText("The most the fund will pay per $1 of claim.");
+    const ls = await legendSpan.evaluate((e) => {
+      const c = getComputedStyle(e);
+      return { bg: c.backgroundColor, radius: c.borderTopLeftRadius, weight: c.fontWeight };
+    });
+    expect(ls.bg).toBe(TRANSPARENT);
+    expect(ls.radius).toBe("0px");
+    expect(Number(ls.weight)).toBeLessThan(600);
+    const lb = (await legend.boundingBox())!;
+    const opts = page.locator('[data-testid="fund-cap"] label span');
+    await expect(opts).toHaveCount(8);
+    for (let i = 0; i < 8; i++) {
+      const o = opts.nth(i);
+      const b = (await o.boundingBox())!;
+      expect(b.y, `option ${i} starts below the legend`).toBeGreaterThanOrEqual(lb.y + lb.height);
+      expect(await o.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe(TRANSPARENT);
+    }
+    await checkLayout(page);
+    await fundDone(errors, chain);
+  });
+
+test("Join price options keep their button styling, including Never exit", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const chain = joinTestChain();
+  await chain.attach(page);
+  await installMockWallet(page, { address: FAY });
+  await page.clock.install({ time: JOIN_TEST_NOW });
+  await page.goto("/#join");
+  await waitForRound(page);
+  await connect(page);
+  await page.getByTestId("choose-button").click();
+  const spans = page.locator('[data-testid="bucket-select"] label span');
+  await expect(spans.first()).toBeVisible();
+  const styles = await spans.evaluateAll((els) =>
+    els.map((e) => {
+      const c = getComputedStyle(e);
+      return { nv: e.parentElement!.classList.contains("nv"), bg: c.backgroundColor, minH: c.minHeight, radius: c.borderTopLeftRadius, size: c.fontSize, weight: c.fontWeight, display: c.display };
+    }),
+  );
+  expect(styles.length).toBeGreaterThan(1);
+  const nv = styles.filter((s) => s.nv);
+  expect(nv).toHaveLength(1);
+  for (const s of styles) {
+    expect(s.bg).not.toBe(TRANSPARENT);
+    expect(s.radius).toBe("29px");
+    expect(s.weight).toBe("750");
+    expect(s.display).toBe("grid");
+    expect(s.minH).toBe(s.nv ? "50px" : "58px");
+    expect(s.size).toBe(s.nv ? "17px" : "20px");
+  }
+  // Checked option: gold button.
+  await page.getByTestId("bucket-option-0").check();
+  const checked = page.locator('[data-testid="bucket-select"] label.nv span');
+  await expect(checked).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(checked).toHaveCSS("background-color", "rgb(16, 17, 18)"); // --gold (after the .2s transition)
 });
 
 test("publish first: root mismatch blocks opening and offers the list as a file", async ({ page }) => {

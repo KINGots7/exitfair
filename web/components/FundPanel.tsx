@@ -484,8 +484,8 @@ function OpenForm({
                       {formatClaim(r.claim)} ·{" "}
                       {r.joined
                         ? r.original !== null
-                          ? `Already joined: carries over and keeps the ${formatClaim(r.original)} claim`
-                          : "Already joined: carries over and keeps the claim they joined with (not in this app's stored lists, so not checked here)"
+                          ? `Already joined: carries over. Joined with a ${formatClaim(r.original)} claim. What's left is private.`
+                          : "Already joined: carries over. Their claim isn't in this app's stored lists, so it's not checked here."
                         : "New"}
                     </span>
                   </li>
@@ -640,7 +640,7 @@ function OpenForm({
             </Row>
             {f.deadline.ok && (
               <Row k="Open for" testId="fund-review-duration">
-                Open for {durationText(Number(f.deadline.value) - f.now / 1000)}
+                {durationText(Number(f.deadline.value) - f.now / 1000)}
               </Row>
             )}
             <Row k="Budget to add" testId="fund-review-budget" value={budgetUnits.toString()}>
