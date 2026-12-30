@@ -9,6 +9,7 @@ import { formatClaim, formatUsdc, priceLabel, short } from "@/lib/format";
 import { liveStatus, countdown } from "@/lib/live-round";
 import { durationText, listFile, localTimeText, MINT_AMOUNT, REBUILD_BATCH, SETTLE_BATCH, type NextStep } from "@/lib/fund";
 import { fundErrorView, type FundErrorView } from "@/lib/fund-errors";
+import { CHECK_AGAIN_TEXT, UPDATING_TEXT } from "@/lib/fund-refresh";
 import { useFundFlow } from "@/hooks/useFundFlow";
 import type { Wallet } from "@/hooks/useWallet";
 import type { CapsuleState } from "@/hooks/useJoinFlow";
@@ -61,7 +62,7 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
   const st = view ? liveStatus(view, f.nowSec) : null;
   const roundId = view?.id.toString();
   const nextId = view ? (view.id + 1n).toString() : "";
-  const locked = !!f.pending || !!f.sending;
+  const locked = !!f.pending || !!f.sending || f.updating;
 
   // ------------------------------------------------------------------ error box
   const raw = f.error ?? f.blocker;
@@ -106,7 +107,7 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
   // ------------------------------------------------------------------ capsule (the round's sealed price)
   const pricePublic = !!view && (view.state === 3 || view.state === 4) && view.winningBucket > 0;
   // The Open form is for the NEXT round: the latest round's cap, budget and price are then the last round's.
-  const openForm = !!wallet.account && !!view && step?.key === "open" && f.isFund && !f.pending;
+  const openForm = !!wallet.account && !!view && step?.key === "open" && f.isFund && !f.pending && !f.updating;
   const capsule: CapsuleState = !view || view.id === 0n ? "empty" : pricePublic ? "open" : view.state === 1 || view.state === 2 ? "joined" : "sealed";
   const caption = !view
     ? "Reading the round"
@@ -116,7 +117,9 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
         ? "Confirm in your wallet"
         : f.pending
           ? "Waiting for the chain"
-          : pricePublic
+          : f.updating
+            ? "Reading the round"
+            : pricePublic
             ? step?.key === "open"
               ? `Last round: ${priceLabel(view.winningBucket)}`
               : `Round price ${priceLabel(view.winningBucket)}`
@@ -137,8 +140,17 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
   const rootRef = useRef<HTMLElement>(null);
   const intent = useRef(0);
   const wantCheck = useRef(false);
-  const stepKey = wallet.account && view && step ? (f.pending ? `pending:${f.pending.hash}` : step.key === "open" && f.isFund ? `open:${f.stage}` : step.key) : null;
-  const snap = { active, key: stepKey, error: f.error, notice: f.notice, busy: !!f.sending || !!f.pending || f.checking };
+  const stepKey =
+    wallet.account && view && step
+      ? f.pending
+        ? `pending:${f.pending.hash}`
+        : f.updating
+          ? "updating"
+          : step.key === "open" && f.isFund
+            ? `open:${f.stage}`
+            : step.key
+      : null;
+  const snap = { active, key: stepKey, error: f.error, notice: f.notice, busy: !!f.sending || !!f.pending || f.checking || f.updating };
   const prevSnap = useRef<typeof snap | null>(null);
   useEffect(() => {
     const p = prevSnap.current;
@@ -156,10 +168,14 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
     if (!(Date.now() - intent.current < INTENT_MS || p.busy)) return;
     const newError = !!snap.error && snap.error !== p.error;
     const newNotice = !!snap.notice && snap.notice !== p.notice;
-    if (p.key !== null && snap.key !== null && p.key !== snap.key) {
-      // Right after our transaction's receipt the screen can show one stale step before the fresh read lands: the
-      // step that follows within the next moments is shown too.
-      intent.current = p.key.startsWith("pending:") ? Date.now() : 0;
+    if (snap.key === "updating" && p.key !== "updating") {
+      // The transaction confirmed: "Updating the round" (a status, like the other messages) until the fresh read
+      // lands; the step that follows it is shown too.
+      intent.current = Date.now();
+      reveal(q('[data-testid="fund-updating"]'), "nearest", [newNotice ? q('[data-testid="fund-notice"]') : null]);
+    } else if (p.key !== null && snap.key !== null && p.key !== snap.key) {
+      // Right after our transaction's receipt (or the fresh read after it) the next step is shown.
+      intent.current = p.key.startsWith("pending:") || p.key === "updating" ? Date.now() : 0;
       revealStep(q("[data-step-heading]"), [newNotice ? q('[data-testid="fund-notice"]') : null, newError ? q('[data-testid="fund-error"]') : null]);
     } else if (newError) {
       intent.current = 0;
@@ -278,9 +294,28 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
           )}
 
           {wallet.account && view && step && (
-            <div className="pane" key={f.pending ? "pending" : step.key} data-testid="fund-step" data-step={f.pending ? "pending" : step.key} aria-busy={locked ? "true" : "false"}>
+            <div
+              className="pane"
+              key={f.pending ? "pending" : f.updating ? "updating" : step.key}
+              data-testid="fund-step"
+              data-step={f.pending ? "pending" : f.updating ? "updating" : step.key}
+              aria-busy={locked ? "true" : "false"}
+            >
               {f.pending ? (
                 <PendingPane f={f} />
+              ) : f.updating ? (
+                <div data-testid="fund-updating" data-problem={f.canCheckAgain ? "true" : "false"}>
+                  <p className="st" role="status" data-testid="fund-updating-text">
+                    {UPDATING_TEXT}
+                  </p>
+                  {f.canCheckAgain && (
+                    <div className="act">
+                      <button type="button" className="plain" data-testid="fund-check-again" onClick={f.checkAgain}>
+                        {CHECK_AGAIN_TEXT}
+                      </button>
+                    </div>
+                  )}
+                </div>
               ) : step.key === "wait" ? (
                 <>
                   <h2 {...SH}>Waiting for the deadline</h2>
@@ -472,7 +507,7 @@ function OpenForm({
   copied: boolean;
   setCopied: (b: boolean) => void;
 }) {
-  const locked = !!f.pending || !!f.sending;
+  const locked = !!f.pending || !!f.sending || f.updating;
   const c = f.check;
   const budgetUnits = f.budget.ok ? f.budget.value : 0n;
   const problems = f.preParse?.problems.length ? f.preParse.problems : c && c.text === f.text ? c.problems : [];
@@ -620,7 +655,7 @@ function OpenForm({
           </label>
           <input
             id="fund-deadline"
-            className="tx"
+            className="tx dt"
             type="datetime-local"
             data-testid="fund-deadline-input"
             value={f.deadlineInput}

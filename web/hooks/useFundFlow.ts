@@ -7,7 +7,7 @@
 // hash is stored at once (lib/pending-tx.ts, fund key, separate from pending joins) and the step stays locked until
 // the chain answers (receipt, or the nonce rule with two confirming "dropped" checks), also across reloads and
 // wallet switches. Same session guard as Join: a result that arrives after a wallet switch is dropped.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { Address, Hex } from "viem";
 import { EXITFAIR_ADDRESS } from "@/lib/config";
 import { e2eHooks } from "@/lib/e2e";
@@ -40,6 +40,7 @@ import {
   type PersonRow,
 } from "@/lib/fund";
 import { fundCall, readFundView, readFundWallet, readJoined, readRoots, sendFundTx, type FundView, type FundWallet } from "@/lib/fund-chain";
+import { canCheckAgain, IDLE, isUpdating, refreshReducer, UPDATE_SLOW_MS } from "@/lib/fund-refresh";
 import { classifyFundError, FundFlowError, type FundErrorKind } from "@/lib/fund-errors";
 import type { Wallet } from "./useWallet";
 
@@ -98,6 +99,8 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
   // ------------------------------------------------------------------ round view (no wallet needed)
   const [vs, setVs] = useState<LoadState<FundView>>({ value: null, error: null, loading: true, slow: false });
   const loader = useRef<LatestLoader | null>(null);
+  /** Waiters for a round read by loader id: settled by that read or any newer one (latest wins). */
+  const viewWaiters = useRef(new Map<number, (ok: boolean) => void>());
   useEffect(() => {
     const l = createLatestLoader(
       () => readFundView(),
@@ -108,7 +111,16 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
           loading: patch.loading ?? prev.loading,
           slow: patch.slow ?? prev.slow,
         })),
-      { errorText: errorDetail },
+      {
+        errorText: errorDetail,
+        onSettle: (id, ok) => {
+          for (const [k, done] of viewWaiters.current) {
+            if (k > id) continue;
+            viewWaiters.current.delete(k);
+            done(ok);
+          }
+        },
+      },
     );
     loader.current = l;
     return () => {
@@ -138,17 +150,20 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
   const [wf, setWf] = useState<FundWallet | null>(null);
   const [wfErr, setWfErr] = useState(false);
   const usdc = view?.usdc;
-  const refreshWallet = useCallback(async () => {
+  /** Reads the wallet's test USDC facts again. Resolves true when they were read (or there is nothing to read). */
+  const refreshWallet = useCallback(async (): Promise<boolean> => {
     const t = wallet.token();
-    if (!account || !usdc) return;
+    if (!account || !usdc) return true;
     try {
       const r = await readFundWallet(account, usdc);
       if (wallet.isLive(t)) {
         setWf(r);
         setWfErr(false);
       }
+      return true;
     } catch {
       if (wallet.isLive(t)) setWfErr(true);
+      return false;
     }
   }, [account, usdc, wallet]);
   useEffect(() => {
@@ -294,6 +309,7 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
     };
   }, [adoptPending, active]);
   const [sending, setSending] = useState<Sending | null>(null);
+  const updatingRef = useRef(false);
   const sendLock = useRef(false);
   const [lastTx, setLastTx] = useState<{ hash: Hex; action: FundAction } | null>(null);
 
@@ -308,9 +324,33 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
     return roundStepDone(rec.action as FundAction, { roundId: BigInt(rec.roundId), cursor: rec.cursor ? BigInt(rec.cursor) : undefined }, v);
   }, []);
 
+  // ------------------------------------------------------------------ "Updating the round" (lib/fund-refresh.ts)
+  // After a confirmation the round read is stale: the step is hidden until a read started after it has landed.
+  const [refresh, dispatchRefresh] = useReducer(refreshReducer, IDLE);
+  const attemptSeq = useRef(0);
+  /** A fresh read: the round view (a new loader read; older ones can no longer write) and the wallet facts. */
+  const freshRead = useCallback(() => {
+    const attempt = ++attemptSeq.current;
+    dispatchRefresh({ type: "started", attempt, at: Date.now() });
+    const id = loader.current?.reload("manual");
+    const viewOk = id == null ? Promise.resolve(false) : new Promise<boolean>((r) => viewWaiters.current.set(id, r));
+    Promise.all([viewOk, refreshWallet()]).then(([a, b]) => dispatchRefresh({ type: a && b ? "landed" : "failed", attempt }));
+  }, [refreshWallet]);
+  const updating = isUpdating(refresh);
+  updatingRef.current = updating;
+  useEffect(() => {
+    if (updating) dispatchRefresh({ type: "tick", at: Date.now(), slowMs: e2eHooks()?.fundUpdateSlowMs ?? UPDATE_SLOW_MS });
+  }, [now, updating]);
+  // A wallet switch starts over (the new session reads everything itself).
+  const [refreshSession, setRefreshSession] = useState(wallet.session);
+  if (refreshSession !== wallet.session) {
+    setRefreshSession(wallet.session);
+    dispatchRefresh({ type: "reset" });
+  }
+
   /** Latest reload functions for the receipt watcher (it can start before the round view has loaded). */
-  const after = useRef({ reloadView, refreshWallet });
-  after.current = { reloadView, refreshWallet };
+  const after = useRef({ reloadView, refreshWallet, freshRead });
+  after.current = { reloadView, refreshWallet, freshRead };
   const pendingHash = pending?.hash;
   useEffect(() => {
     const rec = pendingRef.current;
@@ -338,6 +378,11 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
       if (ac.signal.aborted) return;
       setPending(null);
       setPendingNote(null);
+      if (done) {
+        // The step on screen is stale now: "Updating the round" until a read started from here on has landed.
+        dispatchRefresh({ type: "confirmed", at: Date.now() });
+        after.current.freshRead();
+      }
       if (r.outcome === "success") {
         setLastTx({ hash: rec.hash, action: rec.action as FundAction });
         setNotice({ kind: "confirmed", text: `${ACTION_WORDS[rec.action as FundAction]} confirmed.` });
@@ -350,8 +395,10 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
       } else {
         setError({ kind: "tx-dropped", detail: `no receipt for ${rec.hash}; the nonce moved past it and the step has not happened` });
       }
-      after.current.reloadView();
-      after.current.refreshWallet();
+      if (!done) {
+        after.current.reloadView();
+        after.current.refreshWallet();
+      }
     });
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -365,6 +412,7 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
       if (!eth || !account) return;
       if (sendLock.current) return; // locked: no double send
       if (adoptPending()) return; // a fund tx is pending (maybe sent from another tab): show it, never send a second one
+      if (updatingRef.current) return; // the round on screen is stale until the fresh read lands
       sendLock.current = true;
       const live = () => wallet.isLive(t);
       setError(null);
@@ -547,6 +595,11 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
     pending,
     pendingNote,
     recheckPending: () => setKick((n) => n + 1),
+    /** "Updating the round": the step and its button are hidden until a fresh read lands. */
+    updating,
+    /** The fresh read is slow or failed: offer "Check again". */
+    canCheckAgain: canCheckAgain(refresh),
+    checkAgain: freshRead,
     lastTx,
     error: error ?? (pending && pendingNote ? { kind: "tx-unconfirmed" as const, txHash: pending.hash, detail: pendingNote === "timeout" ? undefined : pendingNote } : null),
     blocker,

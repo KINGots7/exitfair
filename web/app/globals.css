@@ -126,6 +126,14 @@ h3{font-size:20px;margin:0 0 10px}
 .fund legend.fl{grid-column:1/-1}
 .fund .ta,.fund .tx{display:block;width:100%;min-height:48px;border:1.5px solid #10111259;border-radius:14px;padding:10px 12px;background:#fff;font-size:16px}
 .fund .ta{font:15px/1.5 ui-monospace,monospace;resize:vertical}
+/* Deadline (datetime-local): iOS Safari / in-app browsers size it from their own native control and centre the text,
+   which made it wider than its card. Same box as the other inputs, never wider than its parent, text on the left. */
+.fund .tx.dt{-webkit-appearance:none;appearance:none;width:100%;max-width:100%;min-width:0;box-sizing:border-box;height:48px;min-height:48px;line-height:24px;text-align:left;color:var(--ink);font:inherit;font-size:16px}
+.fund .tx.dt::-webkit-date-and-time-value{text-align:left;margin:0}
+.fund .tx.dt::-webkit-datetime-edit{padding:0}
+/* Nothing in the Fund card may force it wider than the screen (grid / flex items and fieldsets default to min-content). */
+.fund .jg,.fund .jp,.fund .pane,.fund [data-testid=fund-open],.fund [data-testid=fund-settings],.fund .fl,.fund fieldset{min-width:0;max-width:100%}
+@media(max-width:879px){.fund .jg{grid-template-columns:minmax(0,1fr)}}
 .fund .probs{margin:14px 0 0;padding-left:20px;font-weight:650}.fund .probs li{margin-top:4px;overflow-wrap:anywhere}
 .fund .note{background:var(--pale);border-radius:14px;padding:12px 14px;margin:12px 0;overflow-wrap:anywhere}
 .fund .warn{background:var(--ink);color:#fff;border-radius:14px;padding:12px 14px;margin:16px 0;font-weight:700}

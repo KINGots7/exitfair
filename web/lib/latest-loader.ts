@@ -21,7 +21,12 @@ export type LatestLoader = {
 export function createLatestLoader<T>(
   read: () => Promise<T>,
   onState: (patch: Partial<LoadState<T>>) => void,
-  opts: { slowMs?: number; errorText?: (e: unknown) => string } = {},
+  opts: {
+    slowMs?: number;
+    errorText?: (e: unknown) => string;
+    /** Called when the newest read settles (its id, and whether it succeeded); a superseded read never calls it. */
+    onSettle?: (id: number, ok: boolean) => void;
+  } = {},
 ): LatestLoader {
   const slowMs = opts.slowMs ?? SLOW_NOTICE_MS;
   const errorText = opts.errorText ?? ((e: unknown) => (e instanceof Error ? e.message : String(e)));
@@ -51,12 +56,14 @@ export function createLatestLoader<T>(
           if (disposed || id !== seq) return; // a newer read exists: this result is stale
           clearSlow();
           onState({ value, error: null, loading: false, slow: false });
+          opts.onSettle?.(id, true);
         },
         (e) => {
           inFlight--;
           if (disposed || id !== seq) return;
           clearSlow();
           onState({ error: errorText(e), loading: false, slow: false });
+          opts.onSettle?.(id, false);
         },
       );
       return id;

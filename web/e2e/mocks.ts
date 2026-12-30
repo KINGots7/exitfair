@@ -126,12 +126,16 @@ export class MockChain {
   /** Holds every round read (currentRoundId) until the returned function is called. */
   holdRound(): () => void {
     let release!: () => void;
+    this.passNewRoundReads = false;
     this.roundGate = new Promise<void>((r) => (release = r));
     return () => {
       this.roundGate = null;
+      this.passNewRoundReads = false;
       release();
     };
   }
+  /** While a holdRound() is on: round reads already held stay held, new ones are answered. */
+  passNewRoundReads = false;
 
   /** Sets every public RPC host (not the wallet's RPC) to `mode`. */
   allPublic(mode: HostMode) {
@@ -415,7 +419,7 @@ export class MockChain {
         if (typeof mode === "number") return route.fulfill({ status: mode, headers: cors, body: mode === 429 ? "Too Many Requests" : "Internal Server Error" });
         if (this.hostDelay[host]) await new Promise((r) => setTimeout(r, this.hostDelay[host]));
         const raw = route.request().postData() ?? "{}";
-        if (this.roundGate && raw.includes(roundSel.slice(2))) await this.roundGate;
+        if (this.roundGate && !this.passNewRoundReads && raw.includes(roundSel.slice(2))) await this.roundGate;
         if (this.failJoinedHttp && raw.includes(joinedSel.slice(2))) {
           this.joinedReads++;
           return route.fulfill({ status: 500, headers: cors, body: "Internal Server Error" });
@@ -463,6 +467,8 @@ export type WalletOpts = {
   publicWinner?: number;
   /** Fund screen refresh interval in ms (default: the app's 15 s). */
   fundRefreshMs?: number;
+  /** "Check again" after a Fund tx confirms when the fresh read has no result within this (app default 15 s). */
+  fundUpdateSlowMs?: number;
 };
 
 /**
@@ -472,7 +478,7 @@ export type WalletOpts = {
  */
 export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
   await page.addInitScript(
-    ({ address, late, eip6963Only, decryptValues, rpc, receiptPollMs, receiptTimeoutMs, chainId, delays, publicWinner, mockProof, fundRefreshMs }) => {
+    ({ address, late, eip6963Only, decryptValues, rpc, receiptPollMs, receiptTimeoutMs, chainId, delays, publicWinner, mockProof, fundRefreshMs, fundUpdateSlowMs }) => {
       const delay = (ms: number | undefined) => (ms ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
       type Fn = (a: unknown) => void;
       const listeners: Record<string, Fn[]> = {};
@@ -592,6 +598,7 @@ export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
         receiptPollMs,
         receiptTimeoutMs,
         ...(fundRefreshMs ? { fundRefreshMs } : {}),
+        ...(fundUpdateSlowMs ? { fundUpdateSlowMs } : {}),
         fhe: {
           async publicDecrypt(handles: string[]) {
             publicDecrypts++;
@@ -631,6 +638,7 @@ export async function installMockWallet(page: Page, opts: WalletOpts = {}) {
       publicWinner: opts.publicWinner ?? 4,
       mockProof: MOCK_PROOF,
       fundRefreshMs: opts.fundRefreshMs ?? 0,
+      fundUpdateSlowMs: opts.fundUpdateSlowMs ?? 0,
     },
   );
 }

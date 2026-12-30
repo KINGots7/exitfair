@@ -21,6 +21,8 @@ export type E2EHooks = {
   liveRefreshMs?: number;
   /** Fund screen refresh interval (default 15 s). */
   fundRefreshMs?: number;
+  /** After a Fund tx confirms: "Check again" is offered when the fresh read has no result within this (default 15 s). */
+  fundUpdateSlowMs?: number;
 };
 
 declare global {

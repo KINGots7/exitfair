@@ -1,7 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
 // Runs against a local production build (next build && next start) unless BASE_URL is set
-// (e.g. BASE_URL=https://<preview>.vercel.app npm run test:e2e). Uses the system Chrome; no browser download.
+// (e.g. BASE_URL=https://<preview>.vercel.app npm run test:e2e). Uses the system Chrome for every spec; the "webkit"
+// project (Playwright's WebKit, `npx playwright install webkit`) runs only e2e/fund-deadline-ios.spec.ts.
 const PORT = Number(process.env.PORT ?? 3417);
 const BASE_URL = process.env.BASE_URL ?? `http://localhost:${PORT}`;
 export const CHROME = process.env.CHROME_PATH ?? "/usr/bin/google-chrome";
@@ -15,13 +16,25 @@ export default defineConfig({
   workers: 2,
   retries: 0,
   reporter: [["list"]],
-  use: {
-    baseURL: BASE_URL,
-    launchOptions: {
-      executablePath: CHROME,
-      args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  use: { baseURL: BASE_URL },
+  projects: [
+    {
+      // The whole suite, on the system Chrome (as before).
+      name: "chrome",
+      use: {
+        launchOptions: {
+          executablePath: CHROME,
+          args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+        },
+      },
     },
-  },
+    {
+      // Playwright's WebKit (npx playwright install webkit), only for the iPhone layout check of the Fund deadline input.
+      name: "webkit",
+      testMatch: /fund-deadline-ios\.spec\.ts$/,
+      use: { browserName: "webkit" },
+    },
+  ],
   webServer: process.env.BASE_URL
     ? undefined
     : {
