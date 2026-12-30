@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EXITFAIR_ADDRESS } from "@/lib/config";
 import JoinPanel from "./JoinPanel";
 import Honesty from "./Honesty";
@@ -7,6 +7,7 @@ import Replay from "./Replay";
 import LiveRound from "./LiveRound";
 import FundPanel from "./FundPanel";
 import { useWallet } from "@/hooks/useWallet";
+import { scrollPageTop } from "@/lib/scroll";
 
 type View = "replay" | "join" | "round" | "fund";
 /** The top menu keeps 3 tabs. The Fund screen (#fund) is linked from the footer only. */
@@ -19,6 +20,8 @@ const TITLES: Record<View, string> = { replay: "Replay", join: "Join", round: "L
 
 /** Home (no hash, or #replay) is the Replay. #join, #round and #fund open Join, Live round and Fund. */
 const viewFromHash = (h: string): View => (h === "#join" ? "join" : h === "#round" ? "round" : h === "#fund" ? "fund" : "replay");
+
+const PAGE_HASHES = ["#replay", "#join", "#round", "#fund"];
 
 export default function App() {
   /** null until the hash has been read in the browser: the server render shows the home page (Replay), but no tab
@@ -41,6 +44,33 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (view) document.title = `ExitFair · ${TITLES[view]}`;
+  }, [view]);
+
+  // Page change from a link (top menu, logo, footer "Fund", links inside a page): go to the top, instantly. The link
+  // of the page already shown also goes to the top. Back / Forward have no click, so the browser keeps its own
+  // scroll position; the first load doesn't scroll either.
+  const toTop = useRef(false);
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target instanceof Element ? e.target.closest("a[href^='#']") : null;
+      if (!a || a.getAttribute("target")) return;
+      const href = a.getAttribute("href")!;
+      if (!PAGE_HASHES.includes(href)) return; // an in-page anchor, not a page
+      if (viewFromHash(href) === viewFromHash(window.location.hash)) {
+        e.preventDefault(); // same page: no history entry, no jump to an element; just the top
+        scrollPageTop();
+        return;
+      }
+      toTop.current = true;
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, []);
+  useLayoutEffect(() => {
+    if (!toTop.current) return;
+    toTop.current = false;
+    scrollPageTop();
   }, [view]);
 
   return (

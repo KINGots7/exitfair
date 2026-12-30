@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EXPLORER } from "@/lib/config";
 import { errorView, metamaskDeepLink, type ErrorView } from "@/lib/errors";
 import {
@@ -21,6 +21,7 @@ import type { Wallet } from "@/hooks/useWallet";
 import { liveStatus } from "@/lib/live-round";
 import CapsuleStage from "./CapsuleStage";
 import ErrorBox from "./ErrorBox";
+import { INTENT_MS, isIntentTarget, reveal, revealStep } from "@/lib/scroll";
 
 /** Helper under the encryption timer (no progress bar: the real time is unknown). After ENC_SLOW_S it changes. */
 export const ENC_HELP_TEXT = "This can take up to a minute on a phone. Keep this page open.";
@@ -173,6 +174,34 @@ export default function JoinPanel({ active = true, wallet: w }: { active?: boole
   const encSecs = f.encStartedAt ? Math.max(0, Math.floor((Date.now() - f.encStartedAt) / 1000)) : 0;
   const joinState = f.joining ?? (f.pending ? "pending" : f.joinRes?.status) ?? "idle";
 
+  // ---------------------------------------------------------------- auto-scroll (lib/scroll.ts)
+  // A new step (choose price, sealed, sent, finished...) brings its heading to the top and focuses it; a new error that
+  // is off screen is brought into view. Only after something the user started (a button or link pressed here just
+  // before, or a connect / seal / join / open that is running). Never on a refresh, the first load or while hidden.
+  const rootRef = useRef<HTMLElement>(null);
+  const paneRef = useRef<HTMLDivElement>(null);
+  const alertRef = useRef<HTMLDivElement>(null);
+  const intent = useRef(0);
+  const actionError = f.error ?? wallet.error;
+  const snap = { active, pane, error: actionError, busy: f.busy || !!f.pending || wallet.connecting };
+  const prevSnap = useRef<typeof snap | null>(null);
+  useEffect(() => {
+    const p = prevSnap.current;
+    prevSnap.current = snap;
+    if (!active || !p || !p.active) return;
+    if (!(Date.now() - intent.current < INTENT_MS || p.busy)) return;
+    const newError = !!snap.error && snap.error !== p.error;
+    const alert = alertRef.current?.firstElementChild;
+    // "checking" only shows for a moment (reading the list after connecting): wait for the step that follows it.
+    if (p.pane !== snap.pane && snap.pane !== "none" && snap.pane !== "checking") {
+      intent.current = p.pane === "pending" ? Date.now() : 0; // a stale step can show for a moment after the receipt
+      revealStep(paneRef.current?.querySelector("h2"), [newError ? alert : null]);
+    } else if (newError) {
+      intent.current = 0;
+      reveal(alert, "nearest");
+    }
+  });
+
   const txHashShown = f.pending?.hash ?? f.joinRes?.hash;
   const txLink = txHashShown && (
     <a data-testid="join-tx-link" className="plain lnk" href={`${EXPLORER}/tx/${txHashShown}`} target="_blank" rel="noreferrer">
@@ -181,7 +210,14 @@ export default function JoinPanel({ active = true, wallet: w }: { active?: boole
   );
 
   return (
-    <section className="jv" aria-labelledby="join-h">
+    <section
+      ref={rootRef}
+      className="jv"
+      aria-labelledby="join-h"
+      onClickCapture={(e) => {
+        if (isIntentTarget(e.target)) intent.current = Date.now();
+      }}
+    >
       <div className="in jg">
         <CapsuleStage state={f.capsule} label={coin} pulse={f.pulse} busy={f.busy} caption={caption} paused={!active} />
         <div className="jp">
@@ -280,11 +316,11 @@ export default function JoinPanel({ active = true, wallet: w }: { active?: boole
             </p>
           )}
 
-          <div role="alert" aria-live="assertive">
+          <div role="alert" aria-live="assertive" ref={alertRef}>
             {view && <ErrorBox view={view} onAction={onErrorAction} testId={raw?.phase === "decrypt" && view.action === "retry" ? "decrypt-retry-button" : undefined} />}
           </div>
 
-          <div className="pane" key={pane} aria-busy={f.busy ? "true" : "false"}>
+          <div className="pane" key={pane} ref={paneRef} aria-busy={f.busy ? "true" : "false"}>
             {pane === "connect" && (
               <>
                 <h2>Connect the wallet that was hacked</h2>

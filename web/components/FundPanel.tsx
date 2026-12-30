@@ -2,7 +2,7 @@
 // Fund screen (#fund, linked from the footer). Without a wallet: read-only round state + the next step. With a wallet:
 // only the next valid step can be run. Opening a round is for the fund wallet only. Never shows or guesses the
 // leftover budget, who exited or how much was sold.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatEther } from "viem";
 import { EXPLORER, MIN_PARTICIPANTS } from "@/lib/config";
 import { formatClaim, formatUsdc, priceLabel, short } from "@/lib/format";
@@ -14,6 +14,10 @@ import type { Wallet } from "@/hooks/useWallet";
 import type { CapsuleState } from "@/hooks/useJoinFlow";
 import CapsuleStage from "./CapsuleStage";
 import ErrorBox from "./ErrorBox";
+import { INTENT_MS, isIntentTarget, reveal, revealStep } from "@/lib/scroll";
+
+/** The heading of the step shown: focused and brought to the top when the step changes (lib/scroll.ts). */
+const SH = { "data-step-heading": "", tabIndex: -1 } as const;
 
 const CAPS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 
@@ -127,8 +131,57 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
 
   const download = f.check?.parsed.root ? listFile(f.check.forId, f.check.parsed.leaves, f.check.parsed.root) : null;
 
+  // ------------------------------------------------------------------ auto-scroll (lib/scroll.ts)
+  // Only after something the user started: a button or link pressed in this screen just before, or a transaction,
+  // check or send that is running. Never on the refresh, the countdown, the first load or while the screen is hidden.
+  const rootRef = useRef<HTMLElement>(null);
+  const intent = useRef(0);
+  const wantCheck = useRef(false);
+  const stepKey = wallet.account && view && step ? (f.pending ? `pending:${f.pending.hash}` : step.key === "open" && f.isFund ? `open:${f.stage}` : step.key) : null;
+  const snap = { active, key: stepKey, error: f.error, notice: f.notice, busy: !!f.sending || !!f.pending || f.checking };
+  const prevSnap = useRef<typeof snap | null>(null);
+  useEffect(() => {
+    const p = prevSnap.current;
+    prevSnap.current = snap;
+    const root = rootRef.current;
+    if (!root || !active || !p || !p.active) return;
+    const q = (sel: string) => root.querySelector<HTMLElement>(sel);
+    // "Check the list": the result (People / Total claims), or the first error.
+    if (wantCheck.current && !f.checking) {
+      wantCheck.current = false;
+      reveal(q('[data-testid="fund-list-errors"] li, [data-testid="fund-list-read-error"]'), "nearest") ||
+        reveal(q('[data-testid="fund-list-summary"]'), "top");
+      return;
+    }
+    if (!(Date.now() - intent.current < INTENT_MS || p.busy)) return;
+    const newError = !!snap.error && snap.error !== p.error;
+    const newNotice = !!snap.notice && snap.notice !== p.notice;
+    if (p.key !== null && snap.key !== null && p.key !== snap.key) {
+      // Right after our transaction's receipt the screen can show one stale step before the fresh read lands: the
+      // step that follows within the next moments is shown too.
+      intent.current = p.key.startsWith("pending:") ? Date.now() : 0;
+      revealStep(q("[data-step-heading]"), [newNotice ? q('[data-testid="fund-notice"]') : null, newError ? q('[data-testid="fund-error"]') : null]);
+    } else if (newError) {
+      intent.current = 0;
+      reveal(q('[data-testid="fund-error"]'), "nearest");
+    } else if (newNotice) {
+      intent.current = 0;
+      reveal(q('[data-testid="fund-notice"]'), "nearest");
+    }
+  });
+  const checkList = () => {
+    wantCheck.current = true;
+    f.checkList();
+  };
+
   return (
-    <section className="jv fund" aria-labelledby="fund-h" data-testid="fund-view" data-loaded={view ? "true" : "false"}>
+    <section
+      ref={rootRef}
+      onClickCapture={(e) => {
+        if (isIntentTarget(e.target)) intent.current = Date.now();
+      }}
+      className="jv fund"
+      aria-labelledby="fund-h" data-testid="fund-view" data-loaded={view ? "true" : "false"}>
       <div className="in jg">
         <CapsuleStage state={capsule} label={pricePublic ? priceLabel(view!.winningBucket) : null} pulse={0} busy={locked} caption={caption} paused={!active} testId="fund-capsule" ariaPrefix="Round capsule" />
         <div className="jp">
@@ -230,7 +283,7 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
                 <PendingPane f={f} />
               ) : step.key === "wait" ? (
                 <>
-                  <h2>Waiting for the deadline</h2>
+                  <h2 {...SH}>Waiting for the deadline</h2>
                   <p>
                     Joining is open until <b data-testid="fund-deadline">{f.deadlineText}</b>. Then any wallet can close the round.
                   </p>
@@ -241,7 +294,7 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
                 </>
               ) : step.key === "close" ? (
                 <>
-                  <h2>Close Round {roundId}</h2>
+                  <h2 {...SH}>Close Round {roundId}</h2>
                   <p>
                     Joining closed {localTimeText(view.deadline)}. {step.count} {step.count === 1 ? "person" : "people"} joined.
                   </p>
@@ -259,7 +312,7 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
                 </>
               ) : step.key === "publish" ? (
                 <>
-                  <h2>Publish the price</h2>
+                  <h2 {...SH}>Publish the price</h2>
                   <p>
                     The contract has worked out the price without opening any capsule. This gets the public decryption and its proof from Zama, then publishes
                     it on chain. Nobody can type a price: the contract checks Zama&apos;s proof.
@@ -272,7 +325,7 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
                 </>
               ) : step.key === "payout" ? (
                 <>
-                  <h2>Pay out</h2>
+                  <h2 {...SH}>Pay out</h2>
                   <Progress done={step.done} total={step.total} word="processed" />
                   <p data-testid="fund-payout-text">
                     Each transaction processes up to {SETTLE_BATCH} people. Every wallet that isn&apos;t blocked gets the same kind of transfer, so the transfers
@@ -286,7 +339,7 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
                 </>
               ) : step.key === "prepare" ? (
                 <>
-                  <h2>Prepare next round</h2>
+                  <h2 {...SH}>Prepare next round</h2>
                   <Progress done={step.done} total={step.total} word={`prepared for Round ${nextId}`} />
                   <p>Each transaction carries up to {REBUILD_BATCH} people into the next round.</p>
                   <div className="act">
@@ -297,10 +350,10 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
                 </>
               ) : step.key === "open" ? (
                 f.isFund ? (
-                  <OpenForm f={f} nextId={nextId} download={download} copied={copied} setCopied={setCopied} />
+                  <OpenForm f={f} checkList={checkList} nextId={nextId} download={download} copied={copied} setCopied={setCopied} />
                 ) : (
                   <>
-                    <h2>Waiting for the fund</h2>
+                    <h2 {...SH}>Waiting for the fund</h2>
                     <p>{view.id === 0n ? "No round has been opened yet." : `Round ${roundId} is done.`} Only the fund wallet can open Round {nextId}.</p>
                   </>
                 )
@@ -392,7 +445,7 @@ function PendingPane({ f }: { f: ReturnType<typeof useFundFlow> }) {
   const p = f.pending!;
   return (
     <div data-testid="fund-pending" data-action={p.action} data-hash={p.hash}>
-      <h2>{ACTION_SENT[p.action] ?? "A transaction was sent"}</h2>
+      <h2 {...SH}>{ACTION_SENT[p.action] ?? "A transaction was sent"}</h2>
       <p>
         BSC testnet has not confirmed it yet. This step stays locked until it does, so it can&apos;t be sent twice. You can close this page: it picks the
         transaction up again when you come back.
@@ -406,12 +459,14 @@ function PendingPane({ f }: { f: ReturnType<typeof useFundFlow> }) {
 
 function OpenForm({
   f,
+  checkList,
   nextId,
   download,
   copied,
   setCopied,
 }: {
   f: ReturnType<typeof useFundFlow>;
+  checkList: () => void;
   nextId: string;
   download: { name: string; text: string } | null;
   copied: boolean;
@@ -423,7 +478,7 @@ function OpenForm({
   const problems = f.preParse?.problems.length ? f.preParse.problems : c && c.text === f.text ? c.problems : [];
   return (
     <div data-testid="fund-open" data-stage={f.stage}>
-      <h2>Open Round {nextId}</h2>
+      <h2 {...(f.stage === "list" ? SH : {})}>Open Round {nextId}</h2>
       {f.stage === "list" && (
         <>
           <label className="fl" htmlFor="fund-list">
@@ -442,7 +497,7 @@ function OpenForm({
             placeholder={"0x…, 1500\n0x…, 250.5"}
           />
           <div className="act">
-            <button type="button" className="go" data-testid="fund-list-check" disabled={f.checking || !f.text.trim()} onClick={f.checkList}>
+            <button type="button" className="go" data-testid="fund-list-check" disabled={f.checking || !f.text.trim()} onClick={checkList}>
               {f.checking ? "Checking the list" : "Check the list"}
             </button>
           </div>
@@ -548,7 +603,7 @@ function OpenForm({
       {f.stage === "settings" && (
         <div data-testid="fund-settings">
           <fieldset className="rungs" data-testid="fund-cap">
-            <legend className="fl">
+            <legend className="fl" {...SH}>
               <b>2. Price cap</b>
               <span>The most the fund will pay per $1 of claim.</span>
             </legend>
@@ -618,7 +673,7 @@ function OpenForm({
 
       {f.stage === "review" && c && c.parsed.root && (
         <div data-testid="fund-review">
-          <h3>Review</h3>
+          <h3 {...SH}>Review</h3>
           <dl>
             <Row k="Round" testId="fund-review-round">
               {nextId}
