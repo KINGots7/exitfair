@@ -1,7 +1,7 @@
 # Run ExitFair from a clean copy
 
-I tested these steps on a fresh clone on 31 Dec 2026, at commit `a1013dd` (the v0.6.0 code; this docs commit changes
-no code). Node 24.24.0 and npm 11.21.2, plus [Foundry](https://getfoundry.sh) forge 1.11.0.
+I tested these steps on 31 Dec 2026 on a fresh clone of the `docs` branch at `5774185` from
+https://github.com/KINGots7/exitfair. Node 24.24.0 and npm 11.21.2, plus [Foundry](https://getfoundry.sh) forge 1.11.0.
 
 The quickest demo needs nothing installed: open https://exitfair.vercel.app/, tap "Open a real payout", then "Open
 Cole's payout" and "Now try Drew's" ([README](../README.md#try-it-in-60-seconds-no-wallet)).
@@ -31,12 +31,16 @@ The app needs no `.env`, no server key and no API key. It reads BSC testnet thro
 
 ## What I ran and what happened
 
-Fresh clone: `git clone /workspace/exitfair /tmp/exitfair-fresh-docs`, `git checkout main` (HEAD
-`a1013dde36a056b8fb72bd9406837ef2a9b58e8e`).
+Fresh clone from GitHub, into a new folder:
+
+```sh
+git clone --branch docs --recurse-submodules https://github.com/KINGots7/exitfair.git
+```
+
+HEAD was `5774185eddae10a7c2e73a2c31df9cb9d78a2515` on branch `docs`. The clone checked out all 5 submodules in `lib/`.
 
 | Step | Result |
 |---|---|
-| `git submodule update --init --recursive` | exit 0 (an earlier attempt, which I interrupted, failed while cloning `lib/openzeppelin-contracts-upgradeable` inside `lib/openzeppelin-confidential-contracts`; the clean rerun worked) |
 | `forge soldeer install` | exit 0 |
 | `forge build` | exit 0 |
 | `forge test` | 94 passed, 0 failed, 0 skipped (5 suites) |
@@ -44,11 +48,15 @@ Fresh clone: `git clone /workspace/exitfair /tmp/exitfair-fresh-docs`, `git chec
 | `npx tsc --noEmit` | exit 0 |
 | `npx vitest run` | 19 files, 241 passed |
 | `npm run build` | exit 0 |
+| `npx next start -p 3471` | HTTP 200, page title "ExitFair", "Open a real payout" button present |
+
+In headless Chrome the page loaded with 0 console errors. Tapping "Open a real payout" showed the "Open Cole's payout"
+button. No wallet, no transaction.
 
 The same counts in the working copy: [reports/docs-forge-test.txt](../reports/docs-forge-test.txt),
 [reports/docs-vitest.txt](../reports/docs-vitest.txt).
 
-I did not run `npm run dev` or the Playwright suite on the fresh clone.
+I did not rerun Playwright on the fresh clone.
 
 ## Browser tests (Playwright)
 

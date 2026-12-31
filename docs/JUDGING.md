@@ -9,19 +9,20 @@ Live app: https://exitfair.vercel.app/
 
 ## 1. Use case
 
-After a hack, victims wait months or years for a recovery. A recovery fund will pay cash now at a discount. In an open
-market the buyer sees each victim's lowest price and pays exactly that. ExitFair runs a sealed, uniform-price round:
+After a hack, victims wait months or years for a recovery. A recovery fund will pay cash now at a discount. If the
+buyer can see a victim's lowest price, they have no reason to offer more. ExitFair runs a sealed, uniform-price round:
 each victim's lowest price is encrypted, and everyone who exits is paid the same round price.
 
 - How a round works: [README](../README.md#how-a-round-works)
 - The price rule (8 buckets, 5¢ each, highest affordable bucket wins): [CONTRACT.md](CONTRACT.md#design)
-- Six real rounds with six different prices: [table below](#every-round-on-bsc-testnet)
+- Six rounds, five different prices: [table below](#every-round-on-bsc-testnet)
 
 ## 2. Confidentiality design
 
 Only one value is ever made public: the round price. Lowest prices, payouts, claims left, bucket totals and the leftover
 budget stay encrypted. A bad input (0 or above 8) becomes "never exit" without a revert, so a failed join leaks nothing.
-Everyone gets a transfer, so a payout does not show who exited.
+Every wallet that isn't blocked by the token gets the same kind of transfer, so the transfers alone don't show who
+exited.
 
 - Who can decrypt what (ACL table): [CONTRACT.md](CONTRACT.md#who-can-see-what)
 - What each person can see, and what small rounds give away: [PRIVACY.md](PRIVACY.md)
@@ -45,8 +46,10 @@ A judge can see real decryption in 60 seconds without a wallet. Victims join in 
 lowest price. The fund screen shows only the next valid step. Slow or failed network calls say what failed and never
 show a saved result as live.
 
-- No-wallet demo: Cole's payout opened live in 7.0 s (390px), 6.0 s (320px), 6.0 s (desktop); Drew refused in 0.32 s
-  ([390](../reports/v0.6.0-prod-live-390.json), [320](../reports/v0.6.0-prod-live-320.json), [1280](../reports/v0.6.0-prod-live-1280.json))
+- No-wallet demo: Cole's payout opened live in 7.0 s at 390px phone width in desktop Chrome, 6.0 s at 320px and 6.0 s
+  on desktop; Drew refused in 0.32 s ([390](../reports/v0.6.0-prod-live-390.json),
+  [320](../reports/v0.6.0-prod-live-320.json), [1280](../reports/v0.6.0-prod-live-1280.json)). Also checked by hand on
+  an iPhone in Safari and MetaMask, 31 Dec 2026.
 - The demo and its rules: [part4.md](part4.md)
 - Screens (Replay, Join, Live round, Fund): [web/README.md](../web/README.md)
 - Run it yourself: [DEMO.md](DEMO.md)
@@ -79,6 +82,9 @@ blocks 150,590,977 to 151,661,250 ([reports/docs-round-events.json](../reports/d
 
 Participants by round (every past participant is settled again each round: a payout or an encrypted 0): 5, 5, 6, 7, 8, 8. Total budget added: $2,900
 (`totalBudgetAdded()` = 2,900,000,000 in $0.000001 units).
+
+Rounds 3 and 4 added no new budget. They tested new people joining, using the budget left from earlier rounds. A
+round price is the highest price the budget could cover. It does not mean anyone exited at that price.
 
 More detail per round: Rounds 1 and 2 in [reports/bsc-testnet-step2.md](../reports/bsc-testnet-step2.md), the Round 4
 join from the web app in [reports/step3-part1-round4-join.md](../reports/step3-part1-round4-join.md), Round 6 gas in

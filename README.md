@@ -6,6 +6,8 @@ price stays encrypted with Zama FHE, so nobody, not even the fund, can see it.
 I'm building this solo for the Zama "Confidential Onchain Finance" track of the BNB Privacy Hackathon. It runs on
 BSC testnet (chain 97). It is not audited and not on mainnet.
 
+![Cole's opened payout on exitfair.vercel.app: Received in Round 6 $1,200, claim left $0, lowest price 40¢, labelled Decrypted live by Zama just now](docs/img/cole-opened-payout.png)
+
 <!-- VIDEO: link here -->
 <!-- X THREAD: link here -->
 
@@ -13,9 +15,10 @@ BSC testnet (chain 97). It is not audited and not on mainnet.
 
 1. Open **[exitfair.vercel.app](https://exitfair.vercel.app/)** and tap **"Open a real payout"**.
 2. Tap **"Open Cole's payout"**. Zama decrypts Cole's real Round 6 payout live: **$1,200 received, $0 claim left,
-   40¢ lowest price**. On production it took 7.0 s on a 390px phone, 6.0 s at 320px and 6.0 s on desktop
-   ([390](reports/v0.6.0-prod-live-390.json), [320](reports/v0.6.0-prod-live-320.json),
-   [1280](reports/v0.6.0-prod-live-1280.json), 31 Dec 2026, no wallet).
+   40¢ lowest price**. On production it took 7.0 s at 390px phone width in desktop Chrome, 6.0 s at 320px and 6.0
+   s on desktop ([390](reports/v0.6.0-prod-live-390.json), [320](reports/v0.6.0-prod-live-320.json),
+   [1280](reports/v0.6.0-prod-live-1280.json), 31 Dec 2026, no wallet). Also checked by hand on an iPhone in
+   Safari and MetaMask, 31 Dec 2026.
 3. Tap **"Now try Drew's"**. The same permit is refused by the access list on BSC testnet in 0.32 s
    ([report](reports/v0.6.0-prod-live-390.json)).
 
@@ -25,7 +28,7 @@ values, can't move money and ends 1 Mar 2027 ([docs/part4.md](docs/part4.md#the-
 ## The problem
 
 After a hack, victims hold claims that may pay out years later. A fund will pay cash now, at a discount. But if the
-buyer can see your lowest price, they offer you exactly that. Every victim ends up paid their own minimum.
+buyer can see your lowest price, they offer you exactly that. Victims can end up with the least they would accept.
 
 ## How a round works
 
@@ -34,7 +37,8 @@ buyer can see your lowest price, they offer you exactly that. Every victim ends 
 3. **Close.** After the deadline, the contract finds the highest price the budget can pay for everyone willing at that
    price. It works only on encrypted totals.
 4. **Publish.** Zama decrypts only that one price. Anyone can post it with its proof.
-5. **Pay.** Everyone gets an encrypted transfer: the payout if they exited, an encrypted 0 if not.
+5. **Pay.** Every wallet that isn't blocked by the token gets the same kind of encrypted transfer: the payout if they
+   exited, an encrypted 0 if not. So the transfers alone don't show who exited.
 
 ```
 victims ──encrypted lowest price──▶ ExitFair (BSC testnet)

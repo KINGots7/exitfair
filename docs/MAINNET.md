@@ -5,7 +5,7 @@ mainnet. **Everything after "Ready now" is Planned. None of it is built.**
 
 ## Ready now (on testnet)
 
-- The full round lifecycle, run 6 times on BSC testnet with six different prices
+- The full round lifecycle, run 6 times on BSC testnet: six rounds, five different prices
   ([JUDGING.md](JUDGING.md#every-round-on-bsc-testnet)).
 - Verified source: [Sourcify, exact match](https://repo.sourcify.dev/97/0x5B5FcA6321234E7c206Da9Cf83d0FA8A41309Fe7).
 - Batch sizes inside the live HCU limits (20,000,000 total / 5,000,000 depth per tx): `settleBatch(10)` and
@@ -30,7 +30,7 @@ new round can open. Then no withdrawal can change a running round's price.
 
 **What it would reveal:** the leftover is encrypted today. A withdrawal of plain USDC shows the amount. Total budget
 added is public, so the leftover gives away the total paid out across all rounds (added minus leftover). It would
-not show who exited or any single payout. The app would say this before the fund ends the project.
+not show who exited or any single payout. With few people, it could still be one more clue. The app would say this before the fund ends the project.
 
 ### An independent audit (Planned)
 
