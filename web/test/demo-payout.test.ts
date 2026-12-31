@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkDemoPermit } from "@/lib/demo-permit";
-import { classifyDemoError, demoError, errorFacts, failSource, failText, makeWatch, permitEnded, recordedWhen, shortHandle, slowTitle } from "@/lib/demo-payout";
+import { classifyDemoError, demoError, errorFacts, failSource, failText, makeWatch, PAYOUT_INTRO, permitEnded, recordedWhen, shortHandle, slowTitle } from "@/lib/demo-payout";
 import { COLE, COLE_EXPECTED, COLE_HANDLES, DEMO_CONTRACT, DEMO_PERMIT_EXPIRES_AT, DEMO_PERMIT_URL, DREW_HANDLES, RECORDED } from "@/lib/demo-round6";
 
 const WEB = path.resolve(__dirname, "..");
@@ -136,5 +136,16 @@ describe("words", () => {
   });
   it("shortHandle keeps the start and the end", () => {
     expect(shortHandle(COLE_HANDLES.lastPayout)).toBe("0x94a4ed…610500");
+  });
+});
+
+describe("payout section intro", () => {
+  it("says the payout is stored encrypted and outsiders see only the encrypted values", () => {
+    expect(PAYOUT_INTRO).toBe("This is Cole's payout from Round 6, stored encrypted on BSC testnet. Outsiders see only the encrypted values.");
+  });
+  it("the component renders the shared sentence, not the old one", () => {
+    const src = fs.readFileSync(path.join(__dirname, "..", "components", "PayoutDemo.tsx"), "utf8");
+    expect(src).toContain("{PAYOUT_INTRO}");
+    expect(src).not.toContain("Outsiders see only this.");
   });
 });

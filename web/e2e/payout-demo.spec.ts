@@ -6,6 +6,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { checkLayout, connect, waitForRound, watchConsole } from "./helpers";
 import { FAY, handlesOf, installMockWallet, MockChain } from "./mocks";
+import { PAYOUT_INTRO } from "../lib/demo-payout";
 
 test.skip(!!process.env.BASE_URL, "needs the local e2e build (NEXT_PUBLIC_EXITFAIR_E2E=1) - not available on a deployed preview");
 
@@ -131,7 +132,8 @@ test.describe("phone 390x844", () => {
     await gotoSection(page);
     // The Replay is still on the page, above the section.
     await expect(page.getByTestId("replay-title")).toBeAttached();
-    await expect(page.getByTestId("payout-intro")).toHaveText("This is Cole's encrypted payout from Round 6, stored on BSC testnet. Outsiders see only this.");
+    await expect(page.getByTestId("payout-intro")).toHaveText("This is Cole's payout from Round 6, stored encrypted on BSC testnet. Outsiders see only the encrypted values.");
+    await expect(page.getByTestId("payout-intro")).toBeVisible();
     for (const [id, k, h] of [
       ["payout-received", "Received in Round 6", "0x94a4ed…610500"],
       ["payout-claim-left", "Claim left", "0x00f4bf…610500"],
@@ -167,6 +169,9 @@ test.describe("phone 390x844", () => {
     await expect(page.getByTestId("payout-cole-when")).toContainText("Decrypted live by Zama just now");
     await expect(page.getByTestId("payout-cole-when").locator("time")).toHaveText(/^\d\d:\d\d:\d\d$/);
     await expect(page.getByTestId("payout-cole-title")).toBeFocused();
+    // The intro stays, unchanged, once the values are open.
+    await expect(page.getByTestId("payout-intro")).toHaveText(PAYOUT_INTRO);
+    await expect(page.getByTestId("payout-intro")).toBeVisible();
     // The real shipped permit was loaded: Cole's signature, ExitFair only.
     expect(await calls(page)).toEqual([expect.objectContaining({ who: "cole", signer: COLE, contracts: [EXITFAIR] })]);
 
@@ -214,6 +219,7 @@ test.describe("phone 390x844", () => {
     await expect(page.getByTestId("payout-cole-when")).toContainText("Recorded result, not live.");
     await expect(page.getByTestId("payout-cole-when")).toContainText("31 Dec 2026, 00:37 UTC");
     await expect(page.getByTestId("payout-received")).toHaveAttribute("data-value", "$1,200");
+    await expect(page.getByTestId("payout-intro")).toHaveText(PAYOUT_INTRO);
     await release(page); // the abandoned attempt answers late: ignored
     await page.waitForTimeout(300);
     await expect(cole(page)).toHaveAttribute("data-source", "recorded");

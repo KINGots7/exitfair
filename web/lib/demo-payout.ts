@@ -67,6 +67,9 @@ export function demoError(kind: FailKind, message: string): Error & { demoKind: 
 }
 
 /** Has the demo permission ended at `nowMs`? */
+/** Intro of the "Open a real payout" section: shown, and true, before and after the values are opened. */
+export const PAYOUT_INTRO = "This is Cole's payout from Round 6, stored encrypted on BSC testnet. Outsiders see only the encrypted values.";
+
 export const permitEnded = (nowMs: number) => nowMs >= DEMO_PERMIT_EXPIRES_AT * 1000;
 
 /** "0x94a4ed…610500": enough to recognise a handle, short enough for a 320px screen. */

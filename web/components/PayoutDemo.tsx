@@ -7,7 +7,7 @@ import { useEffect, useRef } from "react";
 import { EXITFAIR_ADDRESS, EXPLORER } from "@/lib/config";
 import { COLE_HANDLES, DREW_HANDLES, RECORDED, ROUND6_PAYOUT_TX } from "@/lib/demo-round6";
 import { demoValueLabels } from "@/lib/demo-permit";
-import { clockTime, failText, recordedWhen, secs, shortHandle, slowTitle } from "@/lib/demo-payout";
+import { clockTime, failText, PAYOUT_INTRO, recordedWhen, secs, shortHandle, slowTitle } from "@/lib/demo-payout";
 import { reveal, revealStep } from "@/lib/scroll";
 import { usePayoutDemo, type ColeState, type DrewState } from "@/hooks/usePayoutDemo";
 
@@ -61,7 +61,7 @@ export default function PayoutDemo() {
           Open a real payout. No wallet needed.
         </h2>
         <p className="lead2" data-testid="payout-intro">
-          This is Cole&apos;s encrypted payout from Round 6, stored on BSC testnet. Outsiders see only this.
+          {PAYOUT_INTRO}
         </p>
 
         <div className="pgrid">
