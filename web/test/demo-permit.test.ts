@@ -9,11 +9,6 @@ const START = 1_798_677_231;
 const PUB = "0x0300000000000000" + "ab".repeat(40);
 function fake(over: (f: DemoPermitFile) => void = () => {}): DemoPermitFile {
   const f: DemoPermitFile = {
-    chainId: 97,
-    contract: DEMO_CONTRACT,
-    signer: COLE,
-    startTimestamp: START,
-    durationDays: 60,
     transportKeyPair: { publicKey: PUB, privateKey: "0xFAKE", tkmsVersion: "0.13.20-0" },
     serializedPermit: {
       version: 1,

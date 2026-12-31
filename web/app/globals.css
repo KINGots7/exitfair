@@ -144,3 +144,31 @@ h3{font-size:20px;margin:0 0 10px}
 .fund .prog.l{margin:12px 0 0;max-width:none;background:var(--pale)}
 .fund .facts{margin-top:22px}.fund .facts code{font:14px ui-monospace,monospace}
 .fund h3{margin-top:18px}
+
+/* Home page "Open a real payout" (Part 4; same ash, black and white style). */
+.ctl.top{margin-top:18px}
+.pay{background:linear-gradient(#e6e7e8,#cfd1d3);padding-block:clamp(38px,6vw,72px)}
+.pay h2{max-width:24ch}.pay h2:focus{outline:none}.pay h2:focus-visible{outline:3px solid var(--deep);outline-offset:4px}
+.pay .lead2{margin-top:10px;max-width:60ch}
+.pgrid{display:grid;gap:22px;margin-top:24px;align-items:start}@media(min-width:880px){.pgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:34px}}
+.pcard{background:#fff;border-radius:28px;padding:24px 20px;box-shadow:0 22px 50px -26px #101112;min-width:0;max-width:100%}
+@media(min-width:880px){.pcard{padding:32px}}
+.pcard h3{margin-top:14px}.pcard h3:focus{outline:none}.pcard h3:focus-visible{outline:3px solid var(--deep);outline-offset:3px}
+.pcard dl{margin:10px 0 6px}.pcard dd{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.pcard dd .rev{font-size:22px}
+.hx{font:13px/1.3 ui-monospace,monospace;color:var(--soft);font-weight:500;overflow-wrap:anywhere}
+.pcard .err:focus{outline:3px solid var(--deep);outline-offset:3px}
+.pcard .err .act{margin-top:12px}
+.pcard .live,.pcard .recd{margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--pale)}
+.pcard .live b,.pcard .recd b{display:block}.pcard .live span,.pcard .recd span{display:block;font-size:15px}
+.pcard .recd{background:#fff;box-shadow:inset 0 0 0 2px var(--ink)}
+.pcard .tag{display:inline-block;margin-bottom:6px;padding:2px 10px;border-radius:10px;background:#fff;color:var(--ink);font-weight:700;font-size:13px}
+.pcard .fine{display:block;margin-top:8px;font-size:13px;opacity:.9}
+.tech{margin-top:10px;font-size:13px}.tech summary{cursor:pointer;min-height:44px;display:inline-flex;align-items:center;font-weight:650}
+.tech code{display:block;font:12px/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all;opacity:.9}
+.pcap{position:relative;width:132px;height:64px;margin:0 auto 4px;perspective:400px}
+.pcap i{position:absolute;top:0;width:50%;height:100%;background:linear-gradient(#6d7074,#101112 55%,#3a3c3f);box-shadow:inset 0 3px 2px #9a9da0,inset 0 -4px 6px #000,0 10px 18px -10px #000;transition:transform .7s var(--ease)}
+.pcap .l{left:0;border-radius:32px 0 0 32px}.pcap .r{right:0;border-radius:0 32px 32px 0;background:linear-gradient(#e9eaeb,#b9bcbf 55%,#d3d5d7);box-shadow:inset 0 3px 2px #fff,inset 0 -4px 6px #70747966,0 10px 18px -10px #000}
+.pcap span{position:absolute;inset:auto 0 -26px;text-align:center;font-size:14px;font-weight:700;color:var(--soft)}
+.pcap.open .l{transform:translateX(-18px) rotate(-14deg)}.pcap.open .r{transform:translateX(18px) rotate(14deg)}
+.pcap{margin-bottom:30px}

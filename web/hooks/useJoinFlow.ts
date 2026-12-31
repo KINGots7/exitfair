@@ -52,17 +52,18 @@ const MAX_AUTO_RETRIES = 3;
 /** Shown while a sent join has no receipt yet and the watcher hit a timeout or an RPC error. */
 export type PendingNote = { reason: "timeout" | "rpc"; detail?: string };
 
-/** `wallet` is the page's one useWallet() (components/App.tsx), shared with the Fund screen. */
-export function useJoinFlow(wallet: Wallet) {
+/** `wallet` is the page's one useWallet() (components/App.tsx), shared with the Fund screen. `shown`: the Join tab has
+ *  been shown at least once. The Zama SDK is loaded only then (never on the home page before a tap: Part 4). */
+export function useJoinFlow(wallet: Wallet, shown = true) {
   const { account, rightChain, joined, balance } = wallet;
   const { round, error: roundErr, loading: roundLoading, slow: roundSlow, now, reload: reloadRound } = useRound();
   const idle = useIdle();
 
-  // --- SDK (loaded in the browser once the page is idle)
+  // --- SDK (loaded in the browser once the Join tab has been shown and the page is idle)
   const [sdkStatus, setSdkStatus] = useState<"loading" | "ready" | "error">("loading");
   const [sdkTry, setSdkTry] = useState(0);
   useEffect(() => {
-    if (!idle) return;
+    if (!idle || !shown) return;
     let alive = true;
     loadSdkModules()
       .then(() => alive && setSdkStatus("ready"))
@@ -70,7 +71,7 @@ export function useJoinFlow(wallet: Wallet) {
     return () => {
       alive = false;
     };
-  }, [idle, sdkTry]);
+  }, [idle, shown, sdkTry]);
 
   // --- flow
   const [stage, setStage] = useState<Stage>("intro");

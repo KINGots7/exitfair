@@ -6,6 +6,7 @@ import Honesty from "./Honesty";
 import Replay from "./Replay";
 import LiveRound from "./LiveRound";
 import FundPanel from "./FundPanel";
+import PayoutDemo from "./PayoutDemo";
 import { useWallet } from "@/hooks/useWallet";
 import { scrollPageTop } from "@/lib/scroll";
 
@@ -107,6 +108,8 @@ export default function App() {
         {seen.replay && (
           <div data-testid="replay-tab" hidden={view !== null && view !== "replay"} inert={view !== null && view !== "replay"}>
             <Replay active={view === "replay"} />
+            {/* Part 4: a real Round 6 payout, decrypted live with a demo permit (no wallet). Loads nothing until a tap. */}
+            <PayoutDemo />
           </div>
         )}
         {seen.round && (

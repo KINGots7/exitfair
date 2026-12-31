@@ -10,6 +10,7 @@ import { verifyRoundList } from "@/lib/round-lists";
 import { formatClaim } from "@/lib/format";
 import type { SceneApi } from "@/lib/scene/scene";
 import { useScene } from "@/hooks/useScene";
+import { goToPayout } from "./PayoutDemo";
 import { useReplayFacts } from "@/hooks/useReplayFacts";
 
 const REP = buildReplay();
@@ -141,6 +142,11 @@ export default function Replay({ active }: { active: boolean }) {
         <div className="in">
           <h1>Leave early. Keep your lowest price private.</h1>
           <p className="lead">Sell your hack claim at one fair price for everyone. The public record doesn&apos;t show who exited.</p>
+          <div className="ctl top">
+            <button type="button" className="go" data-testid="open-payout-top" onClick={goToPayout}>
+              Open a real payout
+            </button>
+          </div>
         </div>
         <div
           className={`scene${status === "3d" ? "" : " flat"}${status === "fallback" ? " nogl" : ""}`}

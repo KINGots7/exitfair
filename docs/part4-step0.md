@@ -96,8 +96,11 @@ So the permit only opens what the on-chain ACL already lets Cole decrypt.
 
 ## Rerun
 
+Step 1 (`docs/part4.md`) removed the `/demo-decrypt-check` test route and `e2e/live-demo-decrypt.mjs`. The same
+decryption now runs on the home page ("Open a real payout"), with the permit and demo key pair shipped in
+`web/public/demo/cole-permit.json`. The live check is now:
+
 ```sh
 cd web
-NEXT_PUBLIC_EXITFAIR_E2E=1 npm run build
-node e2e/live-demo-decrypt.mjs        # DEMO_PERMIT=/path/to/demo-permit.json to override
+BASE_URL=https://<preview>.vercel.app node e2e/live-payout.mjs
 ```

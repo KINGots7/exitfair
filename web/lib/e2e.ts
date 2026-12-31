@@ -14,6 +14,16 @@ export type E2EHooks = {
     /** Stand-in for the Zama public decryption (Fund screen "Publish the price"). */
     publicDecrypt?(handles: Hex[]): Promise<{ clearValues: Record<string, bigint | string | number>; decryptionProof: Hex }>;
   };
+  /**
+   * Stand-in for the wallet-free demo decryption (home page "Open a real payout", lib/demo-decrypt.ts). Gets the
+   * handles and the loaded permit's signer / contracts; resolves decimal strings per handle, or throws like the SDK.
+   */
+  demoDecrypt?(handles: Hex[], permit: { signer: string; contracts: string[] }): Promise<Record<string, string>>;
+  /** Home page demo: "Zama is slow" shows after this (default 15 s); the attempt gives up after demoTimeoutMs (default 60 s). */
+  demoSlowMs?: number;
+  demoTimeoutMs?: number;
+  /** Set by lib/fhe.ts: how many times the Zama SDK code was loaded (to prove it loads only after a tap). */
+  sdkLoads?: number;
   /** Receipt polling interval / "not confirmed yet" timeout, so tests run in seconds. */
   receiptPollMs?: number;
   receiptTimeoutMs?: number;

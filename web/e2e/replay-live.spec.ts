@@ -474,18 +474,22 @@ test.describe("reduced motion + no WebGL", () => {
       await expect(el).toHaveAttribute("data-scene", /3d|fallback/, { timeout: 30_000 });
       await expect(el).toHaveAttribute("data-calm", "true");
       if ((await el.getAttribute("data-scene")) !== "3d") continue;
-      const f = () => page.evaluate((s) => (document.querySelector(`[data-testid="${s}"]`) as HTMLElement & { __scene?: { frames(): number } }).__scene!.frames(), id);
+      type S = { frames(): number; looping(): boolean };
+      const f = () => page.evaluate((s) => (document.querySelector(`[data-testid="${s}"]`) as HTMLElement & { __scene?: S }).__scene!.frames(), id);
+      const looping = () => page.evaluate((s) => (document.querySelector(`[data-testid="${s}"]`) as HTMLElement & { __scene?: S }).__scene!.looping(), id);
       // Wait for the frames the scene set-up needs (slow on software WebGL), then nothing may be drawn while idle.
-      // (one software-rendered frame can take over 1 s, so "settled" = unchanged over two 1 s polls in a row).
+      // "Settled" = no frame requested any more and the count unchanged over two 1 s polls in a row: a loaded browser
+      // can hold a requested frame back for seconds, so an unchanged count alone does not mean the loop stopped.
       let a = -1;
       let same = 0;
       await expect
         .poll(async () => {
           const x = await f();
-          same = x === a && x > 0 ? same + 1 : 0;
+          const busy = await looping();
+          same = x === a && x > 0 && !busy ? same + 1 : 0;
           a = x;
           return same >= 2;
-        }, { intervals: [1000], timeout: 30_000 })
+        }, { intervals: [1000], timeout: 60_000 })
         .toBe(true);
       await page.waitForTimeout(1500);
       expect(await f(), `${id} frames while idle`).toBe(a);

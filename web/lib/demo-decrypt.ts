@@ -1,42 +1,68 @@
 "use client";
-// Part 4 Step 0: wallet-free user decryption with the demo key pair + Cole's signed permit (docs/part4-step0.md).
+// Part 4: wallet-free user decryption with the demo key pair + Cole's signed permit (docs/part4.md, docs/part4-step0.md).
 // No wallet, no window.ethereum, no signer: the SDK instance has only a read provider (public RPC fallback list) and
 // the web relayer. The key pair and permit are parsed by @fhevm/sdk (parseSignedDecryptionPermit verifies the
-// signature and that the permit is bound to this key pair), then decryptValues asks the Zama relayer.
-// Browser-only; the SDK is loaded with dynamic import() (lib/fhe.ts loadSdkModules).
+// signature and that the permit is bound to this key pair), then decryptValues asks the Zama relayer. Before it asks,
+// the SDK reads the on-chain ACL: a handle Cole may not decrypt (Drew's) is refused with AclUserDecryptionError.
+// Browser-only; the SDK is loaded with dynamic import() (lib/fhe.ts loadSdkModules) when this is first called, i.e.
+// after a tap. This instance is separate from the wallet-bound one of lib/fhe.ts getSdk (Join / Fund), so a connected
+// wallet is not touched; it is kept (not disposed) so a dispose can never reach shared SDK state.
 import type { Hex } from "viem";
+import type { ZamaSDK } from "@zama-fhe/sdk";
 import { loadSdkModules, sdkChain } from "./fhe";
 import { publicClients } from "./rpc";
-import { DEMO_CONTRACT } from "./demo-round6";
-import type { DemoPermitFile } from "./demo-permit";
+import { DEMO_CONTRACT, DEMO_PERMIT_URL } from "./demo-round6";
+import { checkDemoPermit, type DemoPermitFile } from "./demo-permit";
+import { demoError } from "./demo-payout";
+import { e2eHooks } from "./e2e";
 
-export type DemoDecryptResult =
-  | { ok: true; values: Record<string, string> }
-  | { ok: false; name: string; message: string; statusCode?: number };
+/** Time Zama gets before the attempt counts as "too slow" (the relayer's own timeout is set to the same). */
+export const DEMO_TIMEOUT_MS = 60_000;
 
-/** Decrypts `handles` (all ExitFair handles) with the demo permit. Never throws: errors come back as data. */
-export async function demoDecrypt(file: DemoPermitFile, handles: Hex[]): Promise<DemoDecryptResult> {
+let filePromise: Promise<DemoPermitFile> | null = null;
+
+/** Fetches the shipped permit file (cached once it loaded) and checks its scope and dates at `nowMs`. */
+export async function loadDemoPermit(nowMs: number): Promise<DemoPermitFile> {
+  filePromise ??= fetch(DEMO_PERMIT_URL, { credentials: "omit" })
+    .then(async (r) => {
+      if (!r.ok) throw demoError("other", `The demo permission file did not load (HTTP ${r.status}).`);
+      return (await r.json()) as DemoPermitFile;
+    })
+    .catch((e) => {
+      filePromise = null;
+      throw e?.demoKind ? e : demoError("other", `The demo permission file did not load: ${e?.message ?? e}`);
+    });
+  const file = await filePromise;
+  const check = checkDemoPermit(file, Math.floor(nowMs / 1000));
+  if (!check.ok) throw demoError(check.reason === "permit expired" ? "expired" : "other", `Demo permission: ${check.reason}`);
+  return file;
+}
+
+let demoSdk: ZamaSDK | null = null;
+
+/** Decrypts `handles` (ExitFair handles) with the demo permit. Throws the SDK's own error (classify with lib/demo-payout.ts). */
+export async function demoDecrypt(file: DemoPermitFile, handles: Hex[]): Promise<Record<string, bigint>> {
   const m = await loadSdkModules();
-  const chain = sdkChain(m.chains.bscTestnet);
-  const sdk = new m.core.ZamaSDK(
-    m.core.createConfig({
-      chains: [chain],
-      provider: new m.viem.ViemProvider({ publicClient: publicClients.client() }),
-      relayers: { [chain.id]: m.web.web({ timeout: 5 * 60_000, offloadEncrypt: false }) },
-    }),
-  );
-  try {
-    const relayer = sdk.relayer;
-    const transportKeyPair = await relayer.parseTransportKeyPair(file.transportKeyPair);
-    const signedPermit = await relayer.parseSignedDecryptionPermit({ serializedPermit: file.serializedPermit, transportKeyPair });
-    const out = await relayer.decryptValues({ encryptedValues: handles, contractAddress: DEMO_CONTRACT, transportKeyPair, signedPermit });
-    const values: Record<string, string> = {};
-    out.forEach((v, i) => (values[handles[i]] = String((v as { value: unknown }).value)));
-    return { ok: true, values };
-  } catch (e) {
-    const err = e as { name?: string; message?: string; statusCode?: number; status?: number };
-    return { ok: false, name: err?.name ?? "Error", message: err?.message ?? String(e), statusCode: err?.statusCode ?? err?.status };
-  } finally {
-    sdk.dispose();
+  const mock = e2eHooks()?.demoDecrypt; // offline e2e build only (lib/e2e.ts); undefined in normal builds
+  if (mock) {
+    const out = await mock(handles, { signer: file.serializedPermit.signerAddress, contracts: file.serializedPermit.eip712.message.contractAddresses as string[] });
+    return Object.fromEntries(handles.map((h) => [h, BigInt(out[h] ?? out[h.toLowerCase()])]));
   }
+  if (!demoSdk) {
+    const chain = sdkChain(m.chains.bscTestnet);
+    demoSdk = new m.core.ZamaSDK(
+      m.core.createConfig({
+        chains: [chain],
+        provider: new m.viem.ViemProvider({ publicClient: publicClients.client() }),
+        relayers: { [chain.id]: m.web.web({ timeout: DEMO_TIMEOUT_MS, offloadEncrypt: false }) },
+      }),
+    );
+  }
+  const relayer = demoSdk.relayer;
+  const transportKeyPair = await relayer.parseTransportKeyPair(file.transportKeyPair);
+  const signedPermit = await relayer.parseSignedDecryptionPermit({ serializedPermit: file.serializedPermit, transportKeyPair });
+  const out = await relayer.decryptValues({ encryptedValues: handles, contractAddress: DEMO_CONTRACT, transportKeyPair, signedPermit });
+  const values: Record<string, bigint> = {};
+  out.forEach((v, i) => (values[handles[i]] = BigInt((v as { value: bigint | number | string }).value)));
+  return values;
 }

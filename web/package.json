@@ -13,7 +13,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:live": "node e2e/live-decrypt.mjs",
-    "test:live:demo": "node e2e/live-demo-decrypt.mjs"
+    "test:live:payout": "node e2e/live-payout.mjs"
   },
   "dependencies": {
     "@zama-fhe/sdk": "3.10.0",

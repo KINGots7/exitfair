@@ -32,3 +32,25 @@ export const DREW_HANDLES = {
 
 /** What Cole's handles decrypt to (checked live, docs/part4-step0.md): $1,200 / $0 / 40c. */
 export const COLE_EXPECTED = { lastPayout: 1_200_000_000n, remainingClaim: 0n, minBucket: 8n } as const;
+
+// ---------------------------------------------------------------- Part 4 Step 1: home page "Open a real payout"
+
+/** The shipped demo permit file (demo key pair + Cole's signed permit). Fetched only after a tap. */
+export const DEMO_PERMIT_URL = "/demo/cole-permit.json";
+/** The permit's end: startTimestamp 1798677231 + 60 days = 2027-03-01T00:33:51Z (unit-tested against the file). */
+export const DEMO_PERMIT_EXPIRES_AT = 1_803_861_231;
+/** Round 6 payout transaction (settleBatch) on BSC testnet. */
+export const ROUND6_PAYOUT_TX = "0xeeca709e2c0eddea758d3bcd89e934414e35a6b68e53a5d876595d035db25b53" as Hex;
+
+/**
+ * The recorded result: Step 0's live run (reports/part4-step0-live.json, unit-tested against it). Shown only when the
+ * user asks for it after a failed or ended live attempt, and always labelled as recorded, never as live.
+ */
+export const RECORDED = {
+  at: "2026-12-31T00:37:27.367Z",
+  cole: { lastPayout: 1_200_000_000n, remainingClaim: 0n, minBucket: 8n },
+  drew: {
+    name: "AclUserDecryptionError",
+    message: "User 0xE7c28bFA19f7Cac87B932B978f3f4c7e9766c4c4 is not authorized to decrypt handle 0x8617cb1f681ebb867d0ba8d7a557c6bb31b7f28209ff00000000000000610500!\nVersion: @fhevm/sdk@0.13.9",
+  },
+} as const;

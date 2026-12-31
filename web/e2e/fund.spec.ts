@@ -240,15 +240,19 @@ for (const width of [390, 320])
     expect(ls.bg).toBe(TRANSPARENT);
     expect(ls.radius).toBe("0px");
     expect(Number(ls.weight)).toBeLessThan(600);
-    const lb = (await legend.boundingBox())!;
     const opts = page.locator('[data-testid="fund-cap"] label span');
     await expect(opts).toHaveCount(8);
-    for (let i = 0; i < 8; i++) {
-      const o = opts.nth(i);
-      const b = (await o.boundingBox())!;
-      expect(b.y, `option ${i} starts below the legend`).toBeGreaterThanOrEqual(lb.y + lb.height);
-      expect(await o.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe(TRANSPARENT);
-    }
+    // Legend and options measured in one go (same layout, same scroll position): the step-change auto-scroll can still
+    // be moving the page, and boxes read in separate calls would then come from different scroll positions.
+    const m = await page.evaluate(() => {
+      const lg = document.querySelector('[data-testid="fund-cap"] legend')!.getBoundingClientRect();
+      const os = [...document.querySelectorAll('[data-testid="fund-cap"] label span')].map((e) => ({ top: e.getBoundingClientRect().top, bg: getComputedStyle(e).backgroundColor }));
+      return { legendBottom: lg.bottom, os };
+    });
+    m.os.forEach((o, i) => {
+      expect(o.top, `option ${i} starts below the legend`).toBeGreaterThanOrEqual(m.legendBottom);
+      expect(o.bg).not.toBe(TRANSPARENT);
+    });
     await checkLayout(page);
     await fundDone(errors, chain);
   });

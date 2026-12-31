@@ -50,7 +50,12 @@ function fmtDeadline(ts: bigint) {
 
 /** `active` = the Join tab is shown. While false the panel is hidden by App (state kept) and the 3D scene is paused. */
 export default function JoinPanel({ active = true, wallet: w }: { active?: boolean; wallet: Wallet }) {
-  const f = useJoinFlow(w);
+  // The Zama SDK loads only once Join has been shown (the home page loads it only after a tap on "Open Cole's payout").
+  const [shown, setShown] = useState(active);
+  useEffect(() => {
+    if (active) setShown(true);
+  }, [active]);
+  const f = useJoinFlow(w, shown);
   const { wallet, round, eligibility } = f;
   const roundId = round?.id.toString();
   const [copied, setCopied] = useState(false);

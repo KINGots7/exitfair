@@ -30,6 +30,24 @@ shared (uniform) price**. No victim has to reveal their minimum acceptable price
     as past exiters an encrypted 0). Final claims: Ada/Ben/Eli 0, Chi and Dee unchanged. Exiter and holder settle logs
     identical. All 57 scripted assertions passed; full results and real gas per call in `reports/bsc-testnet-step2.md`.
 
+- **Part 4 (web app): open a real payout, no wallet needed.** The home page decrypts Cole's real Round 6 payout
+  live through Zama ($1,200 / $0 / 40¢) with a read-only demo permit, and shows the same permit refused for Drew.
+  Details and tests: `docs/part4.md`.
+
+### The demo permit (public on purpose)
+
+`web/public/demo/cole-permit.json` holds only a demo-only ML-KEM transport key pair (not a wallet key) and an EIP-712
+decryption permit that Cole's test wallet signed for it. It is public on purpose:
+
+- **What it opens: Cole's ExitFair values only.** It names only the ExitFair contract on BSC testnet, and Zama
+  decrypts only the handles the on-chain ACL lets Cole decrypt there. Anyone else's values are refused.
+- **It can't move money.** It is a read-only decryption permission: no transaction, approval or wallet control.
+- **It can't be cancelled.** A signed permit can't be revoked early.
+- **It ends 1 Mar 2027** (2027-03-01 00:33:51 UTC: 60 days from 2026-12-31 00:33:51 UTC).
+
+A script checked that the file and the commit contain no wallet private key (output in `docs/part4.md`). The secret
+scan (`scripts/secret-scan.mjs`, run before every push) allows only this one file.
+
 ## The contract (Step 2)
 
 Constructor: `ExitFair(fund, cUSDC)`. `cUSDC` must be an OpenZeppelin `ERC7984ERC20Wrapper` with `rate() == 1`

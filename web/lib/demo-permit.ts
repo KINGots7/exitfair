@@ -9,12 +9,8 @@
 import { formatClaim, formatUsdc, decryptedMinLabel } from "./format";
 import { COLE, DEMO_CHAIN_ID, DEMO_CONTRACT } from "./demo-round6";
 
+/** The shipped file (web/public/demo/cole-permit.json) holds exactly these two fields: the demo key pair and the permit. */
 export type DemoPermitFile = {
-  chainId: number;
-  contract: string;
-  signer: string;
-  startTimestamp: number;
-  durationDays: number;
   transportKeyPair: { publicKey: string; privateKey: string; tkmsVersion?: string };
   serializedPermit: {
     version: number;
@@ -37,11 +33,13 @@ export function checkDemoPermit(file: unknown, nowSec: number): DemoPermitCheck 
   if (!sp || !sp.eip712 || typeof sp.signature !== "string") return { ok: false, reason: "missing signed permit" };
   const { domain, message, primaryType } = sp.eip712;
   if (primaryType !== "UserDecryptRequestVerification") return { ok: false, reason: `unexpected permit type ${String(primaryType)}` };
-  if (Number(domain?.chainId) !== DEMO_CHAIN_ID || f.chainId !== DEMO_CHAIN_ID) return { ok: false, reason: "not for BSC testnet (97)" };
+  const extra = Object.keys(f).filter((k) => k !== "transportKeyPair" && k !== "serializedPermit");
+  if (extra.length) return { ok: false, reason: `unexpected fields: ${extra.join(", ")}` };
+  if (Number(domain?.chainId) !== DEMO_CHAIN_ID) return { ok: false, reason: "not for BSC testnet (97)" };
   const contracts = message?.contractAddresses;
-  if (!Array.isArray(contracts) || contracts.length !== 1 || !eq(contracts[0], DEMO_CONTRACT) || !eq(f.contract, DEMO_CONTRACT))
+  if (!Array.isArray(contracts) || contracts.length !== 1 || !eq(contracts[0], DEMO_CONTRACT))
     return { ok: false, reason: "permit must cover exactly the ExitFair contract" };
-  if (!eq(sp.signerAddress, COLE) || !eq(f.signer, COLE)) return { ok: false, reason: "permit is not signed by Cole" };
+  if (!eq(sp.signerAddress, COLE)) return { ok: false, reason: "permit is not signed by Cole" };
   if (message?.delegatorAddress !== undefined) return { ok: false, reason: "delegated permits are not used by the demo" };
   if (!eq(message?.publicKey, kp.publicKey)) return { ok: false, reason: "permit is for another key pair" };
   const start = Number(message?.startTimestamp), days = Number(message?.durationDays);

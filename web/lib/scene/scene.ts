@@ -55,6 +55,8 @@ export type SceneApi = {
   dist: number;
   /** Frames drawn so far (tests use it to check reduced motion stops drawing). */
   frames(): number;
+  /** True while a frame is requested and not drawn yet (a loaded browser can hold it back for seconds; tests wait it out). */
+  looping(): boolean;
   /** Where the capsules (with their row, 0 = back) and the price labels are drawn right now (tests measure layout). */
   boxes(k: SceneMode): { capsules: (ScreenBox & { row: number })[]; labels: (ScreenBox & { text: string })[] };
   /** Called when the round capsules have landed and stopped moving (true) or start moving again (false). */
@@ -569,6 +571,7 @@ export function makeScene(canvas: HTMLCanvasElement, calm: boolean, fontFamily =
     place: null,
     dist: 10,
     frames: () => frames,
+    looping: () => raf !== 0,
     boxes(k) {
       cam.updateMatrixWorld();
       const rowOf: number[] = [];

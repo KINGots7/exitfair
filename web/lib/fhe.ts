@@ -22,6 +22,10 @@ let modulesPromise: Promise<SdkModules> | null = null;
 /** Loads the SDK entry points in the browser (cached). */
 export function loadSdkModules(): Promise<SdkModules> {
   if (typeof window === "undefined") throw new Error("FHE SDK is browser-only");
+  if (!modulesPromise) {
+    const hooks = e2eHooks(); // offline e2e build only: count loads so a test can prove the SDK loads only after a tap
+    if (hooks) hooks.sdkLoads = (hooks.sdkLoads ?? 0) + 1;
+  }
   modulesPromise ??= Promise.all([
     import("@zama-fhe/sdk"),
     import("@zama-fhe/sdk/web"),

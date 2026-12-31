@@ -2,7 +2,8 @@ import { defineConfig } from "@playwright/test";
 
 // Runs against a local production build (next build && next start) unless BASE_URL is set
 // (e.g. BASE_URL=https://<preview>.vercel.app npm run test:e2e). Uses the system Chrome for every spec; the "webkit"
-// project (Playwright's WebKit, `npx playwright install webkit`) runs only e2e/fund-deadline-ios.spec.ts.
+// project (Playwright's WebKit, `npx playwright install webkit`) runs only e2e/fund-deadline-ios.spec.ts and
+// e2e/payout-demo.spec.ts.
 const PORT = Number(process.env.PORT ?? 3417);
 const BASE_URL = process.env.BASE_URL ?? `http://localhost:${PORT}`;
 export const CHROME = process.env.CHROME_PATH ?? "/usr/bin/google-chrome";
@@ -29,9 +30,10 @@ export default defineConfig({
       },
     },
     {
-      // Playwright's WebKit (npx playwright install webkit), only for the iPhone layout check of the Fund deadline input.
+      // Playwright's WebKit (npx playwright install webkit): the iPhone layout check of the Fund deadline input and the
+      // home page "Open a real payout" section.
       name: "webkit",
-      testMatch: /fund-deadline-ios\.spec\.ts$/,
+      testMatch: /(fund-deadline-ios|payout-demo)\.spec\.ts$/,
       use: { browserName: "webkit" },
     },
   ],
