@@ -1,5 +1,7 @@
 # ExitFair for judges
 
+[Watch the demo video (2:43)](https://youtu.be/o35MdFvRDEw)
+
 The five Zama criteria, in order. Each has a short answer and links to proof. Everything is on BSC testnet (chain 97).
 ExitFair is not audited and not on mainnet.
 

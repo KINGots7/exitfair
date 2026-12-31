@@ -8,8 +8,9 @@ BSC testnet (chain 97). It is not audited and not on mainnet.
 
 <img src="docs/img/cole-opened-payout.png" width="320" alt="Cole's opened payout on the ExitFair home page, Round 6 stored encrypted on BSC testnet: Received in Round 6 $1,200, Claim left $0, Lowest price 40¢, labelled Decrypted live by Zama just now">
 
-<!-- VIDEO: link here -->
-<!-- X THREAD: link here -->
+[Watch the demo video (2:43)](https://youtu.be/o35MdFvRDEw)
+
+[Read the article on X](https://x.com/0xTemp3st/status/2138741241944613175)
 
 ## Try it in 60 seconds, no wallet
 
