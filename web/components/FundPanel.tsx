@@ -231,7 +231,7 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
             )}
           </p>
 
-          {view && step && (
+          {view && step && f.parts.next && (
             <p className="nx" data-testid="fund-next" data-step={step.key}>
               {nextText(step, f.deadlineText)}
             </p>
@@ -286,7 +286,7 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
             )}
           </div>
 
-          {view && step && view.state === 5 && (
+          {view && step && view.state === 5 && f.parts.roundDetails && (
             <p className="note" data-testid="fund-cancelled">
               Too few people joined Round {roundId} (fewer than {MIN_PARTICIPANTS}), so it was cancelled. No price was set. Every sealed price carries over to
               the next round.
@@ -413,7 +413,7 @@ export default function FundPanel({ active, wallet }: { active: boolean; wallet:
             </div>
           )}
 
-          {view && (
+          {view && f.parts.roundDetails && (
             <dl className="facts" data-testid="fund-facts">
               <Row k="Fund wallet" testId="fund-address" value={view.fund}>
                 <code>{short(view.fund, 6)}</code>

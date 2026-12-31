@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canCheckAgain, CHECK_AGAIN_TEXT, IDLE, isUpdating, refreshReducer, UPDATE_SLOW_MS, UPDATING_TEXT, type RefreshEvent, type RoundRefresh } from "@/lib/fund-refresh";
+import { canCheckAgain, CHECK_AGAIN_TEXT, fundScreenParts, IDLE, isUpdating, refreshReducer, UPDATE_SLOW_MS, UPDATING_TEXT, type RefreshEvent, type RoundRefresh } from "@/lib/fund-refresh";
 import { createLatestLoader } from "@/lib/latest-loader";
 
 const run = (events: RefreshEvent[], s: RoundRefresh = IDLE) => events.reduce(refreshReducer, s);
@@ -110,5 +110,30 @@ describe("latest-loader onSettle (used to know when a fresh round read has lande
       [3, true],
     ]);
     l.dispose();
+  });
+});
+
+describe("fund-refresh: what the screen shows while updating", () => {
+  it("idle: the 'Next:' line, the step and the round details show; no updating state", () => {
+    expect(fundScreenParts(IDLE)).toEqual({ next: true, step: true, roundDetails: true, updating: false, checkAgain: false });
+  });
+
+  it("updating (waiting, slow, failed, and while 'Check again' reads): no 'Next:' line, no old step, no round details", () => {
+    const waiting = run([{ type: "confirmed", at: 0 }, { type: "started", attempt: 1, at: 1 }]);
+    const slow = run([{ type: "tick", at: 1 + UPDATE_SLOW_MS }], waiting);
+    const failed = run([{ type: "failed", attempt: 1 }], waiting);
+    const again = run([{ type: "started", attempt: 2, at: 50 }], failed);
+    for (const [s, checkAgain] of [
+      [waiting, false],
+      [slow, true],
+      [failed, true],
+      [again, false],
+    ] as const)
+      expect(fundScreenParts(s)).toEqual({ next: false, step: false, roundDetails: false, updating: true, checkAgain });
+  });
+
+  it("the fresh read lands: back to the full screen (the new step)", () => {
+    const s = run([{ type: "confirmed", at: 0 }, { type: "started", attempt: 1, at: 1 }, { type: "failed", attempt: 1 }, { type: "started", attempt: 2, at: 2 }, { type: "landed", attempt: 2 }]);
+    expect(fundScreenParts(s)).toEqual(fundScreenParts(IDLE));
   });
 });

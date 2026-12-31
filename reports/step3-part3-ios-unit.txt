@@ -16,18 +16,18 @@ copied @zama-fhe/sdk@3.10.0 encrypt.worker.js -> public/zama/
 > next build
 
 ▲ Next.js 16.5.3 (Turbopack)
-✓ Running next.config.ts took 29ms
+✓ Running next.config.ts took 31ms
 
   Creating an optimized production build ...
-✓ Compiled successfully in 568ms
+✓ Compiled successfully in 626ms
   Running TypeScript ...
-  Finished TypeScript in 2.5s ...
+  Finished TypeScript in 2.9s ...
   Collecting page data using 5 workers ...
   Generating static pages using 5 workers (0/4) ...
   Generating static pages using 5 workers (1/4) 
   Generating static pages using 5 workers (2/4) 
   Generating static pages using 5 workers (3/4) 
-✓ Generating static pages using 5 workers (4/4) in 196ms
+✓ Generating static pages using 5 workers (4/4) in 197ms
   Finalizing page optimization ...
 
 Route (app)
@@ -47,7 +47,8 @@ Route (app)
 
 
  Test Files  17 passed (17)
-      Tests  219 passed (219)
-   Start at  22:58:12
-   Duration  7.15s (tests 68%, import 28%, transform 3%)
+      Tests  224 passed (224)
+   Start at  01:01:09
+   Duration  7.31s (tests 66%, import 30%, transform 3%, worker 1%)
 
+exit=0

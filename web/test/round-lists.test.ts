@@ -10,6 +10,8 @@ const ROOTS: Record<string, Hex> = {
   "3": "0x8b306696158ae4b371e325ece89119efb1bf8a10bf075676858398f2b03be52c",
   "4": "0xa8a9bd473e42bcba72559e7a72c860c3bfc8af7d7dfdaaf149cdd15e6f6cc7f0",
   "5": "0xb1a748fcc4192b71ee4089bffa12d42ae0365c493d9510b4d7ad16d7b3aa6928",
+  "6": "0xb1a748fcc4192b71ee4089bffa12d42ae0365c493d9510b4d7ad16d7b3aa6928",
+  "7": "0xb1a748fcc4192b71ee4089bffa12d42ae0365c493d9510b4d7ad16d7b3aa6928",
 };
 const ROUND5_EIGHTH = "0xFc9a6beaB775d1FBA9b6966F9346162ea2C2FbeE";
 
@@ -51,7 +53,16 @@ describe("round lists stored by round id", () => {
     expect(joinListFor(4n)).toBe(ROUND_LEAVES);
     expect(joinListFor(5n)).toBe(ROUND_LISTS["5"]);
     expect(joinListFor("3")).toBe(ROUND_LISTS["3"]);
+    expect(joinListFor(7n)).toBe(ROUND_LISTS["7"]);
     expect(joinListFor(99n)).toEqual([]);
+  });
+  it("Round 7 (prepared, not opened): same 8 people, order and claims as Round 6; verified against the Round 6 root", () => {
+    expect(ROUND_LISTS["7"]).toEqual(ROUND_LISTS["6"]);
+    expect(listRoot(ROUND_LISTS["7"])).toBe(ROOTS["7"]);
+    const ok = verifyRoundList(7n, ROOTS["7"]);
+    expect(ok.status).toBe("verified");
+    expect(verifiedClaim(ok, ROUND5_EIGHTH)).toBe(15_000_000n);
+    expect(verifyRoundList(7n, ROOTS["4"]).status).toBe("mismatch");
   });
   it("verified only when the root matches; claims only from a verified list", () => {
     const ok = verifyRoundList(4n, ROOTS["4"]);

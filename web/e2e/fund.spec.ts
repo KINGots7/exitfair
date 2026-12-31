@@ -286,7 +286,14 @@ test("Join price options keep their button styling, including Never exit", async
   await page.getByTestId("bucket-option-0").check();
   const checked = page.locator('[data-testid="bucket-select"] label.nv span');
   await expect(checked).toHaveCSS("color", "rgb(255, 255, 255)");
-  await expect(checked).toHaveCSS("background-color", "rgb(16, 17, 18)"); // --gold (after the .2s transition)
+  // The background moves to gold with a .2s transition. A CSS transition only advances when the browser draws frames,
+  // and under a loaded full run (software WebGL for the capsule) frames can stall for a long time, which left the
+  // background at its start value. The transition must exist; it is then finished (Web Animations API) so the end
+  // style is read without depending on frame timing.
+  await expect(checked).toHaveCSS("transition-property", /(^|, )background(, |$)/);
+  await expect(checked).toHaveCSS("transition-duration", /(^|, )0\.2s(, |$)/);
+  await checked.evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
+  await expect(checked).toHaveCSS("background-color", "rgb(16, 17, 18)"); // --gold (end of the .2s transition)
 });
 
 test("publish first: root mismatch blocks opening and offers the list as a file", async ({ page }) => {
@@ -308,15 +315,35 @@ test("publish first: root mismatch blocks opening and offers the list as a file"
   await fundDone(errors, chain);
 });
 
-test("publish first: no stored list for the new round id (Round 7) blocks opening", async ({ page }) => {
-  const { chain } = fundChain("settled-rebuilt", { roundId: 6 });
+test("publish first: no stored list for the new round id (Round 8) blocks opening", async ({ page }) => {
+  const { chain } = fundChain("settled-rebuilt", { roundId: 7 });
   const errors = await openFund(page, chain);
   await page.getByTestId("fund-list-input").fill(ROUND5_TEXT);
   await page.getByTestId("fund-list-check").click();
   await expect(page.getByTestId("fund-publish")).toHaveAttribute("data-status", "missing");
-  await expect(page.getByTestId("fund-publish")).toContainText("This app does not store a list for Round 7 yet.");
-  await expect(page.getByTestId("fund-list-download")).toHaveAttribute("download", "round-7-list.ts");
+  await expect(page.getByTestId("fund-publish")).toContainText("This app does not store a list for Round 8 yet.");
+  await expect(page.getByTestId("fund-list-download")).toHaveAttribute("download", "round-8-list.ts");
   await expect(page.getByTestId("fund-list-next")).toBeDisabled();
+  await fundDone(errors, chain);
+});
+
+test("publish first: Round 6 settled, the stored Round 7 list (same as Round 6) is recognised and opening can go on", async ({ page }) => {
+  const { chain } = fundChain("settled-rebuilt", { roundId: 6 });
+  const errors = await openFund(page, chain);
+  await expect(page.getByTestId("fund-next")).toHaveText("Next: the fund opens Round 7. Only the fund wallet can do it.");
+  await page.getByTestId("fund-list-input").fill(listText(ROUND_LISTS["7"]));
+  await page.getByTestId("fund-list-check").click();
+  await expect(page.getByTestId("fund-publish")).toHaveAttribute("data-status", "ok");
+  await expect(page.getByTestId("fund-list-root")).toHaveAttribute("data-value", "0xb1a748fcc4192b71ee4089bffa12d42ae0365c493d9510b4d7ad16d7b3aa6928");
+  await expect(page.getByTestId("fund-list-download")).toHaveCount(0);
+  await expect(page.getByTestId("fund-list-next")).toBeEnabled();
+  await page.getByTestId("fund-list-next").click();
+  await expect(page.getByTestId("fund-settings")).toBeVisible();
+  await settings(page, { minutes: 60, budget: "0" });
+  await page.getByTestId("fund-settings-next").click();
+  await expect(page.getByTestId("fund-review-round")).toHaveText("7");
+  await expect(page.getByTestId("fund-open-button")).toHaveText("Open Round 7");
+  expect(chain.txs).toHaveLength(0);
   await fundDone(errors, chain);
 });
 

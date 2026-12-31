@@ -106,7 +106,8 @@ describe("publish first", () => {
   it("ok only when the stored list for that round id has the same root", () => {
     expect(publishCheck(5n, ROUND5_ROOT as Hex)).toEqual({ status: "ok" });
     expect(publishCheck(6n, ROUND5_ROOT as Hex)).toEqual({ status: "ok" });
-    expect(publishCheck(7n, ROUND5_ROOT as Hex)).toEqual({ status: "missing" });
+    expect(publishCheck(7n, ROUND5_ROOT as Hex)).toEqual({ status: "ok" });
+    expect(publishCheck(8n, ROUND5_ROOT as Hex)).toEqual({ status: "missing" });
     expect(publishCheck(5n, ("0x" + "11".repeat(32)) as Hex)).toEqual({ status: "mismatch", storedRoot: ROUND5_ROOT });
   });
 
@@ -121,12 +122,20 @@ describe("publish first", () => {
     expect(f.text).toContain(`"6": LIST_ROUND_6,`);
   });
 
-  it("Round 6 stores the Round 5 list (same 8 people, same order, same claims, same root); no Round 7 list", () => {
+  it("Round 6 stores the Round 5 list (same 8 people, same order, same claims, same root)", () => {
     const r6 = ROUND_LISTS["6"];
     expect(r6).toHaveLength(8);
     expect(r6.map((l) => [getAddress(l.address), l.claim])).toEqual(ROUND_LISTS["5"].map((l) => [getAddress(l.address), l.claim]));
     expect(buildTree(r6.map((l) => leafOf(getAddress(l.address), l.claim))).root).toBe("0xb1a748fcc4192b71ee4089bffa12d42ae0365c493d9510b4d7ad16d7b3aa6928");
-    expect(ROUND_LISTS["7"]).toBeUndefined();
+  });
+
+  it("Round 7 stores the Round 6 list (same 8 people, same order, same claims); its root, rebuilt with the app's tree code, is the Round 6 root; no Round 8 list", () => {
+    const r7 = ROUND_LISTS["7"];
+    expect(r7).toHaveLength(8);
+    expect(r7.map((l) => [getAddress(l.address), l.claim])).toEqual(ROUND_LISTS["6"].map((l) => [getAddress(l.address), l.claim]));
+    expect(buildTree(r7.map((l) => leafOf(getAddress(l.address), l.claim))).root).toBe("0xb1a748fcc4192b71ee4089bffa12d42ae0365c493d9510b4d7ad16d7b3aa6928");
+    expect(publishCheck(7n, "0xb1a748fcc4192b71ee4089bffa12d42ae0365c493d9510b4d7ad16d7b3aa6928")).toEqual({ status: "ok" });
+    expect(ROUND_LISTS["8"]).toBeUndefined();
   });
 });
 

@@ -63,3 +63,28 @@ export function refreshReducer(s: RoundRefresh, e: RefreshEvent): RoundRefresh {
 export const isUpdating = (s: RoundRefresh) => s.status === "updating";
 /** Whether "Check again" is offered. */
 export const canCheckAgain = (s: RoundRefresh) => s.status === "updating" && s.problem !== null;
+
+/**
+ * What the Fund screen shows for this refresh state. While "Updating the round" shows, everything read before the
+ * confirmation that belongs to the old step is hidden: the "Next: ..." line, the step pane (heading, text, notes,
+ * buttons, inputs), the cancelled-round note and the round facts (price cap, budget, people). Only the updating state
+ * remains: the confirmed message, "Updating the round", the BscScan link of the confirmed transaction and, when the
+ * fresh read is slow or failed, "Check again". The card header (title, round/state line, capsule, wallet line) stays.
+ */
+export type FundScreenParts = {
+  /** The "Next: ..." line. */
+  next: boolean;
+  /** The step pane of the round read on screen (heading, text, notes, buttons, inputs). */
+  step: boolean;
+  /** Notes and facts of the round read on screen (cancelled note, price cap, budget, people). */
+  roundDetails: boolean;
+  /** "Updating the round". */
+  updating: boolean;
+  /** "Check again". */
+  checkAgain: boolean;
+};
+
+export function fundScreenParts(s: RoundRefresh): FundScreenParts {
+  const u = isUpdating(s);
+  return { next: !u, step: !u, roundDetails: !u, updating: u, checkAgain: canCheckAgain(s) };
+}

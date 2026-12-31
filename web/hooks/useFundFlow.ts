@@ -40,7 +40,7 @@ import {
   type PersonRow,
 } from "@/lib/fund";
 import { fundCall, readFundView, readFundWallet, readJoined, readRoots, sendFundTx, type FundView, type FundWallet } from "@/lib/fund-chain";
-import { canCheckAgain, IDLE, isUpdating, refreshReducer, UPDATE_SLOW_MS } from "@/lib/fund-refresh";
+import { canCheckAgain, fundScreenParts, IDLE, isUpdating, refreshReducer, UPDATE_SLOW_MS } from "@/lib/fund-refresh";
 import { classifyFundError, FundFlowError, type FundErrorKind } from "@/lib/fund-errors";
 import type { Wallet } from "./useWallet";
 
@@ -599,6 +599,8 @@ export function useFundFlow(wallet: Wallet, active: boolean) {
     updating,
     /** The fresh read is slow or failed: offer "Check again". */
     canCheckAgain: canCheckAgain(refresh),
+    /** Which parts of the screen show (while updating: no "Next:" line, no old step, only the updating state). */
+    parts: fundScreenParts(refresh),
     checkAgain: freshRead,
     lastTx,
     error: error ?? (pending && pendingNote ? { kind: "tx-unconfirmed" as const, txHash: pending.hash, detail: pendingNote === "timeout" ? undefined : pendingNote } : null),

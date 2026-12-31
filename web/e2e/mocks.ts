@@ -123,19 +123,41 @@ export class MockChain {
   /** While set, requests that read currentRoundId() wait for it (the round load is held; see holdRound()). */
   private roundGate: Promise<void> | null = null;
 
+  /** Held round reads waiting for release (or for passRoundReadsSince), with the time each one arrived. */
+  private heldRound: { at: number; go: () => void }[] = [];
+  /** While a holdRound() is on: round reads that arrive at or after this time are answered; null: all held. */
+  private passRoundSince: number | null = null;
+
   /** Holds every round read (currentRoundId) until the returned function is called. */
   holdRound(): () => void {
     let release!: () => void;
-    this.passNewRoundReads = false;
+    this.passRoundSince = null;
     this.roundGate = new Promise<void>((r) => (release = r));
     return () => {
       this.roundGate = null;
-      this.passNewRoundReads = false;
+      this.passRoundSince = null;
+      this.heldRound = [];
       release();
     };
   }
-  /** While a holdRound() is on: round reads already held stay held, new ones are answered. */
-  passNewRoundReads = false;
+  /**
+   * While a holdRound() is on: round reads that arrived at or after `ts` (Date.now() of this process) are answered,
+   * now and from here on; older ones stay held. Take `ts` just before the action that starts the new read and call this
+   * once the action was done, so a re-send of an older held read (the app's RPC failover after its 3 s timeout sends
+   * the same read again, to the next RPC) can't be answered before the action, while the action's read always is.
+   */
+  passRoundReadsSince(ts: number) {
+    this.passRoundSince = ts;
+    const [go, keep] = [this.heldRound.filter((h) => h.at >= ts), this.heldRound.filter((h) => h.at < ts)];
+    this.heldRound = keep;
+    for (const h of go) h.go();
+  }
+  /** Waits (if a holdRound() is on) unless this round read may pass (see passRoundReadsSince). */
+  private async roundHold(at: number) {
+    const gate = this.roundGate;
+    if (!gate || (this.passRoundSince !== null && at >= this.passRoundSince)) return;
+    await Promise.race([gate, new Promise<void>((go) => this.heldRound.push({ at, go }))]);
+  }
 
   /** Sets every public RPC host (not the wallet's RPC) to `mode`. */
   allPublic(mode: HostMode) {
@@ -419,7 +441,7 @@ export class MockChain {
         if (typeof mode === "number") return route.fulfill({ status: mode, headers: cors, body: mode === 429 ? "Too Many Requests" : "Internal Server Error" });
         if (this.hostDelay[host]) await new Promise((r) => setTimeout(r, this.hostDelay[host]));
         const raw = route.request().postData() ?? "{}";
-        if (this.roundGate && !this.passNewRoundReads && raw.includes(roundSel.slice(2))) await this.roundGate;
+        if (this.roundGate && raw.includes(roundSel.slice(2))) await this.roundHold(Date.now());
         if (this.failJoinedHttp && raw.includes(joinedSel.slice(2))) {
           this.joinedReads++;
           return route.fulfill({ status: 500, headers: cors, body: "Internal Server Error" });
