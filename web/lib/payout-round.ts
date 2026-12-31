@@ -21,7 +21,8 @@ export function payoutRoundOf(index: number | null, rounds: readonly SettleView[
 }
 
 export const RECEIVED_SOLD_EARLIER = "Your claim was sold in an earlier round. That payout is in your cUSDC balance unless you've moved it.";
-export const RECEIVED_KEPT = "You kept your claim this round.";
+/** Kept line; `round` is the payout round (the same X as "Received in Round X"), not the round open now. */
+export const receivedKept = (round: bigint): string => `You kept your claim in Round ${round}.`;
 
 /** Row label: "Received in Round X", or "Received" when no round has paid out (the value then says "No payout yet"). */
 export function receivedLabel(round: bigint | null): string {
@@ -30,9 +31,9 @@ export function receivedLabel(round: bigint | null): string {
 
 /**
  * Line under the values, only after the person opened them. Needs a known payout round and a $0 received value:
- * claim left $0 -> sold in an earlier round; claim left > $0 -> kept this round. Otherwise none.
+ * claim left $0 -> sold in an earlier round; claim left > $0 -> kept in the payout round. Otherwise none.
  */
 export function receivedNote(v: { round: bigint | null; received: bigint | null; remainingClaim: bigint | null }): string | null {
   if (v.round === null || v.received !== 0n || v.remainingClaim === null) return null;
-  return v.remainingClaim === 0n ? RECEIVED_SOLD_EARLIER : RECEIVED_KEPT;
+  return v.remainingClaim === 0n ? RECEIVED_SOLD_EARLIER : receivedKept(v.round);
 }

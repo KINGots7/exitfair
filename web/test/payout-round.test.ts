@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PublicClient } from "viem";
 import { PUBLIC_VIEW_FUNCTIONS, readPayoutRound } from "@/lib/chain";
 import { lastPayoutLabel } from "@/lib/format";
-import { payoutRoundOf, RECEIVED_KEPT, RECEIVED_SOLD_EARLIER, receivedLabel, receivedNote } from "@/lib/payout-round";
+import { payoutRoundOf, RECEIVED_SOLD_EARLIER, receivedKept, receivedLabel, receivedNote } from "@/lib/payout-round";
 
 // settleCursor per round as on chain: participantList is global and append-only, a no-clear round settles nobody.
 const rounds = [
@@ -54,8 +54,14 @@ describe("labels and the line under the values", () => {
     expect(RECEIVED_SOLD_EARLIER).toBe("Your claim was sold in an earlier round. That payout is in your cUSDC balance unless you've moved it.");
   });
   it("claim left > $0 and received $0 -> kept", () => {
-    expect(receivedNote({ round: 6n, received: 0n, remainingClaim: 15_000_000n })).toBe(RECEIVED_KEPT);
-    expect(RECEIVED_KEPT).toBe("You kept your claim this round.");
+    expect(receivedNote({ round: 6n, received: 0n, remainingClaim: 15_000_000n })).toBe("You kept your claim in Round 6.");
+    expect(receivedKept(6n)).toBe("You kept your claim in Round 6.");
+  });
+  it("kept line names the payout round, not the round open now", () => {
+    // Round 6 open, last settled for this person in Round 5: the line says Round 5, like the label.
+    expect(receivedLabel(5n)).toBe("Received in Round 5");
+    expect(receivedNote({ round: 5n, received: 0n, remainingClaim: 15_000_000n })).toBe("You kept your claim in Round 5.");
+    expect(receivedNote({ round: 5n, received: 0n, remainingClaim: 15_000_000n })).not.toMatch(/this round|Round 6/);
   });
   it("no payout yet or values not decrypted -> no line", () => {
     expect(receivedNote({ round: null, received: null, remainingClaim: 15_000_000n })).toBeNull();

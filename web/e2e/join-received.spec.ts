@@ -4,19 +4,19 @@
 import { expect, test, type Page } from "@playwright/test";
 import { checkLayout, connect, waitForRound, watchConsole } from "./helpers";
 import { everShown, FAY, handlesOf, installMockWallet, MockChain } from "./mocks";
-import { RECEIVED_KEPT, RECEIVED_SOLD_EARLIER } from "../lib/payout-round";
+import { RECEIVED_SOLD_EARLIER } from "../lib/payout-round";
 
 test.skip(!!process.env.BASE_URL, "needs the local e2e build (NEXT_PUBLIC_EXITFAIR_E2E=1) - not available on a deployed preview");
 
 const JOIN = 'section[aria-labelledby="join-h"]';
 const FAY_INDEX = 5n; // default MockChain participantList: ada, ben, chi, dee, eli, fay
 
-type Case = { paid: boolean; cursors: Record<string, bigint>; remaining: string; payout: string };
+type Case = { paid: boolean; cursors: Record<string, bigint>; remaining: string; payout: string; live?: { id: bigint; state: number } };
 
 async function open(page: Page, c: Case) {
   const errors = watchConsole(page);
   const chain = new MockChain({ joined: [FAY] });
-  chain.live = { id: 6n, state: 1 };
+  chain.live = c.live ?? { id: 6n, state: 1 };
   chain.settleCursors = c.cursors;
   if (c.paid) chain.paid.add(FAY.toLowerCase());
   await chain.attach(page);
@@ -33,7 +33,7 @@ async function open(page: Page, c: Case) {
   // The two lines exist only on Join: never shown anywhere so far. The row words are checked in the Join section
   // (the home page "Open a real payout" demo has its own "Received in Round 6").
   const before = await everShown(page);
-  for (const w of [RECEIVED_SOLD_EARLIER, RECEIVED_KEPT]) expect(before).not.toContain(w);
+  for (const w of [RECEIVED_SOLD_EARLIER, "You kept your claim"]) expect(before).not.toContain(w);
   const joinText = await page.locator(JOIN).innerText();
   for (const w of ["No payout yet", "Received in Round", "Received"]) expect(joinText).not.toContain(w);
   await page.getByTestId("decrypt-button").click();
@@ -75,11 +75,21 @@ for (const vp of [
       await finish(page, errors, chain);
     });
 
-    test("claim left > $0 + received $0: kept the claim this round", async ({ page }) => {
-      const { errors, chain } = await open(page, { paid: true, cursors: { "5": 6n }, remaining: "15000000", payout: "0" });
+    test("claim left > $0 + received $0: kept the claim in Round 6 (the payout round)", async ({ page }) => {
+      // Round 6 is the payout round: settled for fay in Round 6 (no newer round open yet).
+      const { errors, chain } = await open(page, { paid: true, cursors: { "6": 6n }, remaining: "15000000", payout: "0", live: { id: 6n, state: 4 } });
+      await expect(row(page).locator("dt")).toHaveText("Received in Round 6");
+      await expect(page.getByTestId("decrypted-last-payout")).toHaveText("$0");
+      await expect(page.getByTestId("received-note")).toHaveText("You kept your claim in Round 6.");
+      await finish(page, errors, chain);
+    });
+
+    test("newer round open: Round 6 Open, received in Round 5 $0, claim left > $0 -> kept in Round 5", async ({ page }) => {
+      const { errors, chain } = await open(page, { paid: true, cursors: { "5": 6n }, remaining: "15000000", payout: "0", live: { id: 6n, state: 1 } });
       await expect(row(page).locator("dt")).toHaveText("Received in Round 5");
       await expect(page.getByTestId("decrypted-last-payout")).toHaveText("$0");
-      await expect(page.getByTestId("received-note")).toHaveText(RECEIVED_KEPT);
+      await expect(page.getByTestId("received-note")).toHaveText("You kept your claim in Round 5.");
+      expect(await page.locator(JOIN).innerText()).not.toMatch(/this round|kept your claim in Round 6/);
       await finish(page, errors, chain);
     });
 
@@ -103,7 +113,7 @@ for (const vp of [
 
     test("the line goes away when the capsule is sealed again", async ({ page }) => {
       const { errors, chain } = await open(page, { paid: true, cursors: { "5": 6n }, remaining: "15000000", payout: "0" });
-      await expect(page.getByTestId("received-note")).toHaveText(RECEIVED_KEPT);
+      await expect(page.getByTestId("received-note")).toHaveText("You kept your claim in Round 5.");
       await page.getByTestId("reseal-button").click();
       await expect(page.getByTestId("received-note")).toHaveCount(0);
       await expect(page.getByTestId("decrypted-last-payout")).toHaveCount(0);
