@@ -1,0 +1,194 @@
+{
+ "startedAt": "2026-12-31T09:28:25.286Z",
+ "baseUrl": "https://exitfair.vercel.app/",
+ "failures": [],
+ "timings": {
+  "pageLoadMs": 803,
+  "coleMs": 6026,
+  "drewMs": 322
+ },
+ "checks": {
+  "permitFetchedBeforeTap": false,
+  "relayerRequestsBeforeTap": 0,
+  "walletCalls": [
+   "eth_accounts",
+   "eth_chainId"
+  ],
+  "colePermitFetches": 1,
+  "coleRelayerPosts": 1,
+  "drewRelayerRequests": 0,
+  "drewAclReads": 4
+ },
+ "cole": {
+  "state": "live",
+  "source": "live",
+  "values": {
+   "received": "$1,200",
+   "claimLeft": "$0",
+   "lowestPrice": "40¢"
+  },
+  "shown": "Decrypted live by Zama just now at 10:28:36, in 4.6 s."
+ },
+ "drew": {
+  "result": "refused",
+  "source": "live",
+  "kind": null,
+  "shown": "Refused. Cole's permission can't open Drew's payout. Only Drew's wallet can.",
+  "raw": "AclUserDecryptionError: User 0xE7c28bFA19f7Cac87B932B978f3f4c7e9766c4c4 is not authorized to decrypt handle 0x8617cb1f681ebb867d0ba8d7a557c6bb31b7f28209ff00000000000000610500!\nVersion: @fhevm/sdk@0.13.9"
+ },
+ "requests": {
+  "beforeTap": [
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   }
+  ],
+  "cole": [
+   {
+    "method": "GET",
+    "url": "/demo/cole-permit.json",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://relayer.testnet.zama.org/v2/user-decrypt",
+    "status": 202
+   },
+   {
+    "method": "GET",
+    "url": "https://relayer.testnet.zama.org/v2/user-decrypt/f51857b8-032c-45c5-85fa-47e0fb7e6f3b",
+    "status": 200
+   }
+  ],
+  "drew": [
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "status": 200
+   }
+  ]
+ },
+ "consoleErrors": [],
+ "ok": true
+}

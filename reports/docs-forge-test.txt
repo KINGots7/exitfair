@@ -1,0 +1,13 @@
+Command: forge test (repo root, forge 1.11.0), branch docs at a1013dd, 2026-12-31
+
+Ran 9 tests for test/ExitFairBlocklist.t.sol:ExitFairBlocklistTest
+Suite result: ok. 9 passed; 0 failed; 0 skipped; finished in 975.38ms (1.72s CPU time)
+Ran 12 tests for test/ExitFairHCU.t.sol:ExitFairHCUTest
+Suite result: ok. 12 passed; 0 failed; 0 skipped; finished in 6.22s (3.33s CPU time)
+Ran 22 tests for test/ExitFairReviewer.t.sol:ExitFairReviewerTest
+Suite result: ok. 22 passed; 0 failed; 0 skipped; finished in 6.22s (5.31s CPU time)
+Ran 20 tests for test/ExitFairLifecycle.t.sol:ExitFairLifecycleTest
+Suite result: ok. 20 passed; 0 failed; 0 skipped; finished in 6.22s (3.44s CPU time)
+Ran 31 tests for test/ExitFair.t.sol:ExitFairJoinTest
+Suite result: ok. 31 passed; 0 failed; 0 skipped; finished in 6.22s (10.23s CPU time)
+Ran 5 test suites in 6.22s (25.87s CPU time): 94 tests passed, 0 failed, 0 skipped (94 total tests)

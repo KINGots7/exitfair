@@ -1,0 +1,5 @@
+Command: cd web && npx vitest run, branch docs at a1013dd, 2026-12-31
+
+ Test Files  19 passed (19)
+      Tests  241 passed (241)
+   Duration  7.05s (tests 70%, import 28%, transform 2%, worker 1%)
