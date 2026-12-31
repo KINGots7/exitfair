@@ -7,7 +7,7 @@ import { type Address, type Hex } from "viem";
 import { joinListFor } from "@/lib/round-leaves";
 import { leafOf, proofFromList, verifyProof } from "@/lib/merkle";
 import { classifySdkError, encryptMinBucket, errorText, loadSdkModules, resetSdk, userDecrypt } from "@/lib/fhe";
-import { isZeroHandle, pendingWatchDeps, readCapsuleHandles, sendJoinTx, type JoinPhase } from "@/lib/chain";
+import { isZeroHandle, pendingWatchDeps, readCapsuleHandles, readPayoutRound, sendJoinTx, type JoinPhase } from "@/lib/chain";
 import { classifyError, errorDetail, type ErrorKind, type Phase } from "@/lib/errors";
 import { EXITFAIR_ADDRESS } from "@/lib/config";
 import { e2eHooks } from "@/lib/e2e";
@@ -29,7 +29,8 @@ export type Encrypted = { handle: Hex; inputProof: Hex; bucket: number; account:
  * replacement tx (the wallet's "Speed up") joined. `hash` is the ORIGINAL hash (the replacement's is unknown).
  */
 export type JoinResult = { hash: Hex; status: "pending" | "success" | "reverted" | "replaced"; gasUsed?: bigint; block?: bigint };
-export type Decrypted = { minBucket: bigint | null; remainingClaim: bigint | null; lastPayout: bigint | null };
+/** payoutRound: the round lastPayout belongs to (lib/payout-round.ts); null = no payout yet. */
+export type Decrypted = { minBucket: bigint | null; remainingClaim: bigint | null; lastPayout: bigint | null; payoutRound: bigint | null };
 
 /**
  * Capsule state, derived ONLY from real data (never from timers):
@@ -307,7 +308,11 @@ export function useJoinFlow(wallet: Wallet, shown = true) {
     setDecrypting(true);
     try {
       progress("Reading your encrypted values from the contract");
-      const h = await readCapsuleHandles(account).catch((e) => {
+      // A zero lastPayout handle = never settled: no round reads needed ("No payout yet").
+      const [h, payoutRound] = await (async () => {
+        const handles = await readCapsuleHandles(account);
+        return [handles, isZeroHandle(handles.lastPayout) ? null : await readPayoutRound(account)] as const;
+      })().catch((e) => {
         throw Object.assign(e instanceof Error ? e : new Error(String(e)), { phaseOverride: "read" });
       });
       if (!live()) return;
@@ -327,7 +332,8 @@ export function useJoinFlow(wallet: Wallet, shown = true) {
             const v = out[x] ?? out[x.toLowerCase()];
             return v === undefined ? null : BigInt(v as bigint | string);
           };
-          setDecrypted({ minBucket: val(h.minBucket), remainingClaim: val(h.remainingClaim), lastPayout: val(h.lastPayout) });
+          // No round included them -> no payout to show, whatever the handle holds.
+          setDecrypted({ minBucket: val(h.minBucket), remainingClaim: val(h.remainingClaim), lastPayout: payoutRound === null ? null : val(h.lastPayout), payoutRound });
           setDecryptProgress("");
           return;
         } catch (e) {

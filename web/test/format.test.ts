@@ -104,8 +104,8 @@ describe("claim and payout maths", () => {
     expect(decryptedMinLabel(3n)).toBe("15¢");
     expect(decryptedMinLabel(255n)).toBe("Never exit");
     expect(decryptedMinLabel(null)).toBe("Not set");
-    expect(lastPayoutLabel(null)).toBe("None yet");
-    expect(lastPayoutLabel(0n)).toBe("$0 (nothing paid)");
+    expect(lastPayoutLabel(null)).toBe("No payout yet");
+    expect(lastPayoutLabel(0n)).toBe("$0");
     expect(lastPayoutLabel(350_000_000n)).toBe("$350");
   });
 });

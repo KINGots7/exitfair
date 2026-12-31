@@ -49,6 +49,8 @@ dl div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border
 .bar i::after{content:"";display:block;height:100%;border-radius:4px;background:var(--hot);transform:scaleX(0);transform-origin:left;transition:transform .6s ease}.bar .on::after{transform:none}
 .pane{animation:turn .5s ease;transform-origin:left}@keyframes turn{from{opacity:0;transform:perspective(900px) rotateY(-9deg) translateX(18px)}}
 .pane p{margin:12px 0}.pane dl{margin:18px 0}
+/* Join values are right-aligned: the reveal scale (.rev) grows leftwards so a long value never pushes past the screen edge. */
+.pane dd .rev{transform-origin:100% 50%}
 .act{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
 .pane .plain{background:var(--pale);display:inline-flex;align-items:center}
 .st{font-size:15px;color:var(--soft);min-height:1.5em}.st .lnk{margin-top:8px;color:var(--ink)}

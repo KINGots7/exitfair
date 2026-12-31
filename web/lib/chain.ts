@@ -15,6 +15,7 @@ import { exitFairAbi } from "./exitfair-abi";
 import { EXITFAIR_ADDRESS } from "./config";
 import type { WatchDeps } from "./pending-tx";
 import { readChain, type ReadDeps } from "./rpc";
+import { payoutRoundOf } from "./payout-round";
 
 // Every read below goes through readChain() (lib/rpc.ts): public RPC fallback list, then the wallet only if it is
 // on chain 97, and a hard 12.5 s deadline per call.
@@ -246,5 +247,32 @@ export function readLiveRound(deps?: Partial<ReadDeps>, cache: ParticipantCache 
       participants,
       readAt: Date.now(),
     };
+  }, deps);
+}
+
+// ------------------------------------------------------------------------------------- Join: payout round
+/**
+ * The round the wallet's lastPayoutOf value belongs to (lib/payout-round.ts explains the rule): the person's index
+ * in participantList, then getRound(1..currentRoundId).settleCursor; the latest round whose cursor passed the index.
+ * Public view reads only (currentRoundId, participantCount, participantList, getRound); never eth_getLogs.
+ * null = no settlement has included this wallet yet.
+ */
+export function readPayoutRound(account: Address, deps?: Partial<ReadDeps>): Promise<bigint | null> {
+  return readChain(async (client) => {
+    const read = (functionName: "currentRoundId" | "participantCount") => client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName });
+    const [id, pc] = await Promise.all([read("currentRoundId"), read("participantCount")]);
+    const list = (await Promise.all(
+      Array.from({ length: Number(pc) }, (_, i) => client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "participantList", args: [BigInt(i)] })),
+    )) as Address[];
+    const index = list.findIndex((a) => a.toLowerCase() === account.toLowerCase());
+    if (index < 0) return null;
+    const rounds = await Promise.all(
+      Array.from({ length: Number(id) }, async (_, k) => {
+        const rid = BigInt(k + 1);
+        const r = await client.readContract({ address: EXITFAIR_ADDRESS, abi: exitFairAbi, functionName: "getRound", args: [rid] });
+        return { id: rid, settleCursor: r.settleCursor };
+      }),
+    );
+    return payoutRoundOf(index, rounds);
   }, deps);
 }

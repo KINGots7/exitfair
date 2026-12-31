@@ -16,6 +16,7 @@ import {
   short,
 } from "@/lib/format";
 import { formatEther } from "viem";
+import { receivedLabel, receivedNote } from "@/lib/payout-round";
 import { useJoinFlow } from "@/hooks/useJoinFlow";
 import type { Wallet } from "@/hooks/useWallet";
 import { liveStatus } from "@/lib/live-round";
@@ -531,10 +532,21 @@ export default function JoinPanel({ active = true, wallet: w }: { active?: boole
                   <Row k="Claim left" testId="decrypted-remaining-claim" value={f.decrypted.remainingClaim?.toString() ?? ""}>
                     <span className="rev">{f.decrypted.remainingClaim === null ? "Not set" : formatClaim(f.decrypted.remainingClaim)}</span>
                   </Row>
-                  <Row k="Last payout" testId="decrypted-last-payout" value={f.decrypted.lastPayout?.toString() ?? ""}>
-                    <span className="rev">{lastPayoutLabel(f.decrypted.lastPayout)}</span>
+                  <Row
+                    k={receivedLabel(f.decrypted.payoutRound)}
+                    testId="decrypted-last-payout"
+                    value={f.decrypted.lastPayout?.toString() ?? ""}
+                  >
+                    <span className="rev" data-testid="decrypted-payout-round" data-round={f.decrypted.payoutRound?.toString() ?? ""}>
+                      {lastPayoutLabel(f.decrypted.lastPayout)}
+                    </span>
                   </Row>
                 </dl>
+                {receivedNote({ round: f.decrypted.payoutRound, received: f.decrypted.lastPayout, remainingClaim: f.decrypted.remainingClaim }) && (
+                  <p className="st" data-testid="received-note">
+                    {receivedNote({ round: f.decrypted.payoutRound, received: f.decrypted.lastPayout, remainingClaim: f.decrypted.remainingClaim })}
+                  </p>
+                )}
                 <div className="act">
                   <button type="button" className="go" data-testid="reseal-button" onClick={f.reseal}>
                     Seal it again

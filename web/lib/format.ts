@@ -78,10 +78,9 @@ export function decryptedMinLabel(value: bigint | null): string {
   return priceLabel(n);
 }
 
-/** Last payout: a zero handle means nothing was ever paid to this wallet. */
+/** Received value: null (no settlement included this wallet yet) -> "No payout yet"; $0 shows as "$0". */
 export function lastPayoutLabel(value: bigint | null): string {
-  if (value === null) return "None yet";
-  return value === 0n ? "$0 (nothing paid)" : formatUsdc(value);
+  return value === null ? "No payout yet" : formatUsdc(value);
 }
 
 export const short = (h: string, n = 4) => (h.length <= 2 * n + 2 ? h : `${h.slice(0, n + 2)}…${h.slice(-n)}`);

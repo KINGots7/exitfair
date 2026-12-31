@@ -58,6 +58,8 @@ export function handlesOf(addr: string) {
     minBucket: `0x01${a}${"0".repeat(22)}` as Hex,
     remainingClaim: `0x02${a}${"0".repeat(22)}` as Hex,
     lastPayout: ZERO32,
+    /** What lastPayoutOf returns for a wallet in MockChain.paid. */
+    payout: `0x03${a}${"0".repeat(22)}` as Hex,
   };
 }
 
@@ -110,6 +112,10 @@ export class MockChain {
   participants: string[] | null = null;
   /** getRound(1) / getRound(2) answer the recorded two-round test (lib/step2-record.json) when true. */
   history = false;
+  /** Per-round settleCursor overrides for getRound(id) (Join "Received in Round X"); others use live / history. */
+  settleCursors: Record<string, bigint> = {};
+  /** Wallets (lowercase) whose lastPayoutOf is a non-zero handle (handlesOf(w).payout); others get the zero handle. */
+  paid = new Set<string>();
   /** Every ExitFair eth_call function name, in order. */
   calls: string[] = [];
   /**
@@ -341,7 +347,7 @@ export class MockChain {
           winningBucket: this.live.winningBucket ?? 0,
           state: this.live.state ?? 1,
           joins: this.live.joins ?? 0,
-          settleCursor: this.live.settleCursor ?? 0n,
+          settleCursor: this.settleCursors[id.toString()] ?? this.live.settleCursor ?? 0n,
           rebuildCursor: 0n,
           winnerHandle: ZERO32,
         });
@@ -355,7 +361,7 @@ export class MockChain {
       case "remainingClaimOf":
         return this.joined.has(who()) ? handlesOf(who()).remainingClaim : ZERO32;
       case "lastPayoutOf":
-        return ZERO32;
+        return this.joined.has(who()) && this.paid.has(who()) ? handlesOf(who()).payout : ZERO32;
       case "join":
         return "0x"; // dry-run succeeds
       default:
