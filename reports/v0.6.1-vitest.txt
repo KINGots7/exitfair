@@ -1,0 +1,5 @@
+Command: cd web && npx vitest run, branch join-received at 551d186 (v0.6.1), 2026-12-31
+
+ Test Files  20 passed (20)
+      Tests  255 passed (255)
+   Duration  7.44s (tests 61%, import 36%, transform 2%, worker 1%)

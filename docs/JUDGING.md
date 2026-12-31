@@ -27,7 +27,7 @@ exited.
 - Who can decrypt what (ACL table): [CONTRACT.md](CONTRACT.md#who-can-see-what)
 - What each person can see, and what small rounds give away: [PRIVACY.md](PRIVACY.md)
 - Drew's payout refused by the on-chain ACL, live on production: [reports/v0.6.0-prod-live-390.json](../reports/v0.6.0-prod-live-390.json)
-- The ACL rules are enforced in Foundry tests (94 passed): [reports/docs-forge-test.txt](../reports/docs-forge-test.txt)
+- The ACL rules are enforced in Foundry tests (94 passed): [reports/v0.6.1-forge-test.txt](../reports/v0.6.1-forge-test.txt)
 
 ## 3. Functionality
 
@@ -37,8 +37,9 @@ price with a KMS proof, encrypted payouts, and carrying every encrypted choice i
 - Six finished rounds, every transaction: [table below](#every-round-on-bsc-testnet)
 - Round 1 and 2 scripted run, 57 of 57 assertions passed: [reports/bsc-testnet-step2.md](../reports/bsc-testnet-step2.md#assertions-5757-passed)
 - Real gas per step: [COSTS.md](COSTS.md#real-gas-on-bsc-testnet)
-- Tests on `a1013dd`: Foundry 94 passed ([report](../reports/docs-forge-test.txt)), Vitest 241 passed
-  ([report](../reports/docs-vitest.txt)), Playwright 230 passed, 0 failed, 2 skipped ([report](../reports/v0.6.0-playwright.txt))
+- Tests run 31 Dec 2026 on `551d186` (v0.6.1): Foundry 94 passed ([report](../reports/v0.6.1-forge-test.txt)), Vitest
+  255 passed ([report](../reports/v0.6.1-vitest.txt)), Playwright 244 passed, 0 failed, 2 skipped
+  ([report](../reports/v0.6.1-playwright.txt))
 
 ## 4. User experience
 

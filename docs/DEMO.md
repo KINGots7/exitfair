@@ -60,8 +60,8 @@ I did not rerun Playwright on the fresh clone.
 
 ## Browser tests (Playwright)
 
-Not rerun for this docs commit. The full run at `a1013dd` (1 worker, 22.6 min): 230 passed, 0 failed, 2 skipped (the
-two protected-preview tests on WebKit) ([reports/v0.6.0-playwright.txt](../reports/v0.6.0-playwright.txt)).
+The full run on `551d186` (v0.6.1, 31 Dec 2026, 1 worker, 27.3 min): 244 passed, 0 failed, 2 skipped (the
+two protected-preview tests on WebKit) ([reports/v0.6.1-playwright.txt](../reports/v0.6.1-playwright.txt)).
 
 To run it:
 

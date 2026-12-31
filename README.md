@@ -75,9 +75,9 @@ Details: [docs/PRIVACY.md](docs/PRIVACY.md) and [docs/CONTRACT.md](docs/CONTRACT
   [publish price](https://testnet.bscscan.com/tx/0xea806ca9493321b1ffd6a3d7d4f5bdc50c948ae5d65cf1327b407f9dd5ce6ec6),
   [pay 8 people](https://testnet.bscscan.com/tx/0xeeca709e2c0eddea758d3bcd89e934414e35a6b68e53a5d876595d035db25b53),
   [prepare Round 7](https://testnet.bscscan.com/tx/0x9704048f8905a78833b48d9b13062a7b845862b726ec520d799e9d2ec68b676d).
-- **Tests** (run 31 Dec 2026 on `a1013dd`): Foundry 94 passed ([report](reports/docs-forge-test.txt)), Vitest 241
-  passed ([report](reports/docs-vitest.txt)), Playwright 230 passed, 0 failed, 2 skipped
-  ([report](reports/v0.6.0-playwright.txt)).
+- **Tests** (run 31 Dec 2026 on `551d186` (v0.6.1)): Foundry 94 passed ([report](reports/v0.6.1-forge-test.txt)),
+  Vitest 255 passed ([report](reports/v0.6.1-vitest.txt)), Playwright 244 passed, 0 failed, 2 skipped
+  ([report](reports/v0.6.1-playwright.txt)).
 
 ## Limits, stated honestly
 

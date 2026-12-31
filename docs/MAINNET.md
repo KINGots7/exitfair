@@ -12,9 +12,9 @@ mainnet. **Everything after "Ready now" is Planned. None of it is built.**
   `rebuildBatch(8)` are recommended, 12 and 9 are the max safe sizes ([COSTS.md](COSTS.md),
   [reports/hcu-step2.txt](../reports/hcu-step2.txt)).
 - Token pause and denylist handled without losing state ([CONTRACT.md](CONTRACT.md#trust--disclosure)).
-- Tests: Foundry 94 passed ([report](../reports/docs-forge-test.txt)), Vitest 241 passed
-  ([report](../reports/docs-vitest.txt)), Playwright 230 passed, 0 failed, 2 skipped
-  ([report](../reports/v0.6.0-playwright.txt)).
+- Tests (run 31 Dec 2026 on `551d186` (v0.6.1)): Foundry 94 passed ([report](../reports/v0.6.1-forge-test.txt)),
+  Vitest 255 passed ([report](../reports/v0.6.1-vitest.txt)), Playwright 244 passed, 0 failed, 2 skipped
+  ([report](../reports/v0.6.1-playwright.txt)).
 
 ## Must change first (Planned)
 
