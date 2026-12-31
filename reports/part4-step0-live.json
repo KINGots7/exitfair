@@ -1,0 +1,184 @@
+{
+ "startedAt": "2026-12-31T00:37:27.367Z",
+ "baseUrl": "http://localhost:3419",
+ "failures": [],
+ "checks": {
+  "noWindowEthereum": true,
+  "crossOriginIsolated": true,
+  "colePostedToRelayer": true,
+  "drewRelayerRequests": 0,
+  "drewAclReads": 4,
+  "pageShowsSecret": false
+ },
+ "requests": {
+  "cole": [
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "rpc": [
+     "eth_call -> ACL getVersion()"
+    ],
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "rpc": [
+     "eth_call -> 0xdd378841f0125656b97818d9d371e1027df4c424 getVersion()"
+    ],
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "rpc": [
+     "eth_call -> 0x1f7cad0c05fded5f988683adfdb4f242b310cdcb getVersion()"
+    ],
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "rpc": [
+     "eth_call -> ACL ACL.persistAllowed(bytes32,address)"
+    ],
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "rpc": [
+     "eth_call -> ACL ACL.persistAllowed(bytes32,address)"
+    ],
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "rpc": [
+     "eth_call -> ACL ACL.persistAllowed(bytes32,address)"
+    ],
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "rpc": [
+     "eth_call -> ACL ACL.persistAllowed(bytes32,address)"
+    ],
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "rpc": [
+     "eth_call -> ACL ACL.persistAllowed(bytes32,address)"
+    ],
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "rpc": [
+     "eth_call -> ACL ACL.persistAllowed(bytes32,address)"
+    ],
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "rpc": [
+     "eth_call -> 0x1f7cad0c05fded5f988683adfdb4f242b310cdcb KMSVerifier read"
+    ],
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://relayer.testnet.zama.org/v2/user-decrypt",
+    "status": 202
+   },
+   {
+    "method": "GET",
+    "url": "https://relayer.testnet.zama.org/v2/user-decrypt/f51857b8-032c-45c5-85fa-47e0fb7e6f3b",
+    "status": 200,
+    "body": "{\"status\":\"succeeded\",\"requestId\":\"02821394-0479-4343-9482-0c6ef5d9ebdd\",\"result\":{\"result\":[{\"payload\":\"290000000000000021000000000000000267a362ca6c228930e88fb16f4cc84770c3c13957eaed25ed50097bc58314070420000000000000005cde06e613c117df99b31ffe9e8132a8aecc45c3958671c636765590e0fc625e030000000000000005000000c804000000000000c52041abbfcd036fbd91fc9d0003000000000000b70262b908e184441973b94cc8c6fe983d58f"
+   }
+  ],
+  "drew": [
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "rpc": [
+     "eth_call -> ACL ACL.persistAllowed(bytes32,address)"
+    ],
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "rpc": [
+     "eth_call -> ACL ACL.persistAllowed(bytes32,address)"
+    ],
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "rpc": [
+     "eth_call -> ACL ACL.persistAllowed(bytes32,address)"
+    ],
+    "status": 200
+   },
+   {
+    "method": "POST",
+    "url": "https://bsc-testnet-rpc.publicnode.com/",
+    "rpc": [
+     "eth_call -> ACL ACL.persistAllowed(bytes32,address)"
+    ],
+    "status": 200
+   }
+  ]
+ },
+ "cole": {
+  "who": "cole",
+  "check": {
+   "ok": true,
+   "expiresAt": 1803861231
+  },
+  "result": {
+   "ok": true,
+   "values": {
+    "0x94a4ed301024c03b3b73edf78f8adf3b1bde7ee6a9ff00000000000000610500": "1200000000",
+    "0x00f4bfef69b86fd3769966f775395ddccf9d77ebeaff00000000000000610500": "0",
+    "0x6916abf169aa009c0f3dc7377d13cef63f7f5e3028ff00000000000000610200": "8"
+   }
+  },
+  "labels": {
+   "lastPayout": "$1,200",
+   "remainingClaim": "$0",
+   "minBucket": "40¢"
+  },
+  "ms": 4382,
+  "raw": {
+   "lastPayout": "1200000000",
+   "remainingClaim": "0",
+   "minBucket": "8"
+  }
+ },
+ "drew": {
+  "who": "drew",
+  "check": {
+   "ok": true,
+   "expiresAt": 1803861231
+  },
+  "result": {
+   "ok": false,
+   "name": "AclUserDecryptionError",
+   "message": "User 0xE7c28bFA19f7Cac87B932B978f3f4c7e9766c4c4 is not authorized to decrypt handle 0x8617cb1f681ebb867d0ba8d7a557c6bb31b7f28209ff00000000000000610500!\nVersion: @fhevm/sdk@0.13.9"
+  },
+  "ms": 1645
+ },
+ "drewRefusedBy": "SDK client side, after an on-chain ACL read (eth_call ACL.persistAllowed returned false); no relayer request was made",
+ "consoleErrors": [],
+ "ok": true
+}
