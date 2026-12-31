@@ -6,7 +6,7 @@ price stays encrypted with Zama FHE, so nobody, not even the fund, can see it.
 I'm building this solo for the Zama "Confidential Onchain Finance" track of the BNB Privacy Hackathon. It runs on
 BSC testnet (chain 97). It is not audited and not on mainnet.
 
-![Cole's opened payout on exitfair.vercel.app: Received in Round 6 $1,200, claim left $0, lowest price 40¢, labelled Decrypted live by Zama just now](docs/img/cole-opened-payout.png)
+<img src="docs/img/cole-opened-payout.png" width="320" alt="Cole's opened payout on the ExitFair home page, Round 6 stored encrypted on BSC testnet: Received in Round 6 $1,200, Claim left $0, Lowest price 40¢, labelled Decrypted live by Zama just now">
 
 <!-- VIDEO: link here -->
 <!-- X THREAD: link here -->
