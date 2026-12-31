@@ -7,7 +7,7 @@ import { useEffect, useRef } from "react";
 import { EXITFAIR_ADDRESS, EXPLORER } from "@/lib/config";
 import { COLE_HANDLES, DREW_HANDLES, RECORDED, ROUND6_PAYOUT_TX } from "@/lib/demo-round6";
 import { demoValueLabels } from "@/lib/demo-permit";
-import { clockTime, failText, recordedWhen, secs, shortHandle } from "@/lib/demo-payout";
+import { clockTime, failText, recordedWhen, secs, shortHandle, slowTitle } from "@/lib/demo-payout";
 import { reveal, revealStep } from "@/lib/scroll";
 import { usePayoutDemo, type ColeState, type DrewState } from "@/hooks/usePayoutDemo";
 
@@ -179,8 +179,8 @@ function ColeStatus({ state, d, errorRef }: { state: ColeState; d: Demo; errorRe
           <span data-testid="payout-cole-seconds">{t}</span>
         </p>
         {d.coleSlow && (
-          <div className="err soft" data-testid="payout-cole-slow" role="status">
-            <b>Zama is slow right now.</b>
+          <div className="err soft" data-testid="payout-cole-slow" data-source={d.coleSource} role="status">
+            <b>{slowTitle(d.coleSource)}</b>
             <span>Still waiting for an answer. You can try again, or see the result recorded earlier.</span>
             <div className="act">
               <button type="button" className="plain" data-testid="payout-cole-retry" onClick={d.retryCole}>
@@ -196,9 +196,9 @@ function ColeStatus({ state, d, errorRef }: { state: ColeState; d: Demo; errorRe
     );
   }
   if (state.s === "failed") {
-    const t = failText(state.kind, "cole");
+    const t = failText(state.kind, "cole", state.source);
     return (
-      <div className="err" data-testid="payout-cole-error" data-kind={state.kind} ref={errorRef} tabIndex={-1} role="alert">
+      <div className="err" data-testid="payout-cole-error" data-kind={state.kind} data-source={state.source} ref={errorRef} tabIndex={-1} role="alert">
         <b>{t.title}</b>
         <span>{t.body}</span>
         <details className="tech">
@@ -277,11 +277,11 @@ function DrewStatus({ state, d, resultRef }: { state: DrewState; d: Demo; result
           </button>
         </div>
         <p className="st" data-testid="payout-drew-progress">
-          <span role="status">Asking Zama with Cole&apos;s permission…</span> <span data-testid="payout-drew-seconds">{secs(d.elapsed(state.t0))}</span>
+          <span role="status">Checking Cole&apos;s permission on BSC testnet…</span> <span data-testid="payout-drew-seconds">{secs(d.elapsed(state.t0))}</span>
         </p>
         {d.drewSlow && (
-          <div className="err soft" data-testid="payout-drew-slow" role="status">
-            <b>Zama is slow right now.</b>
+          <div className="err soft" data-testid="payout-drew-slow" data-source={d.drewSource} role="status">
+            <b>{slowTitle(d.drewSource)}</b>
             <span>Still waiting for an answer. You can try again, or see the result recorded earlier.</span>
             <div className="act">
               <button type="button" className="plain" data-testid="payout-drew-retry" onClick={d.retryDrew}>
@@ -336,9 +336,9 @@ function DrewStatus({ state, d, resultRef }: { state: DrewState; d: Demo; result
       </div>
     );
   // failed: never called a refusal
-  const t = failText(state.kind, "drew");
+  const t = failText(state.kind, "drew", state.source);
   return (
-    <div className="err" data-testid="payout-drew-result" data-result="failed" data-kind={state.kind} ref={resultRef} tabIndex={-1} role="alert">
+    <div className="err" data-testid="payout-drew-result" data-result="failed" data-kind={state.kind} data-source={state.source} ref={resultRef} tabIndex={-1} role="alert">
       <b>{t.title}</b>
       <span>{t.body}</span>
       <details className="tech">

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkDemoPermit } from "@/lib/demo-permit";
-import { classifyDemoError, demoError, errorFacts, failText, permitEnded, recordedWhen, shortHandle } from "@/lib/demo-payout";
+import { classifyDemoError, demoError, errorFacts, failSource, failText, makeWatch, permitEnded, recordedWhen, shortHandle, slowTitle } from "@/lib/demo-payout";
 import { COLE, COLE_EXPECTED, COLE_HANDLES, DEMO_CONTRACT, DEMO_PERMIT_EXPIRES_AT, DEMO_PERMIT_URL, DREW_HANDLES, RECORDED } from "@/lib/demo-round6";
 
 const WEB = path.resolve(__dirname, "..");
@@ -93,6 +93,46 @@ describe("words", () => {
       expect(t.body).toMatch(/This is not a refusal\./);
     }
     expect(failText("expired", "cole").title).toBe("The demo permission has ended.");
+  });
+  it("names BSC testnet when the ACL read failed, Zama only when the relayer call failed", () => {
+    for (const k of ["rate-limited", "timeout", "down", "other"] as const) {
+      const b = failText(k, "drew", "bsc");
+      expect(b.title).toMatch(/^BSC testnet /);
+      expect(`${b.title} ${b.body}`).not.toMatch(/Zama|refused\./i);
+      expect(b.body).toMatch(/This is not a refusal\./);
+      const z = failText(k, "drew", "zama");
+      expect(z.title).toMatch(/^Zama /);
+      expect(failText(k, "drew")).toEqual(z); // default: Zama (unchanged wording)
+    }
+    expect(failText("down", "drew", "bsc").title).toBe("BSC testnet didn't answer.");
+    expect(failText("timeout", "drew", "bsc").title).toBe("BSC testnet is too slow right now.");
+    expect(failText("down", "cole", "bsc").body).toMatch(/Cole's payout was not checked/);
+    expect(failText("refused", "drew", "bsc")).toEqual(failText("refused", "drew"));
+    expect(failText("expired", "drew", "bsc")).toEqual(failText("expired", "drew"));
+    expect(slowTitle("bsc")).toBe("BSC testnet is slow right now.");
+    expect(slowTitle("zama")).toBe("Zama is slow right now.");
+  });
+  it("makeWatch / failSource: an ACL read running or failed is BSC testnet; after the reads answered it is Zama", () => {
+    const seen: string[] = [];
+    const w = makeWatch("zama", (s) => seen.push(s));
+    expect(failSource(w)).toBe("zama"); // still loading Zama's code
+    w.start();
+    w.start();
+    expect(failSource(w)).toBe("bsc"); // reads running (slow / timeout here = BSC testnet)
+    w.end(true);
+    expect(failSource(w)).toBe("bsc"); // one read still running
+    w.end(true);
+    expect(failSource(w)).toBe("zama"); // reads answered: the relayer is being asked
+    expect(seen).toEqual(["bsc", "zama"]);
+    const f = makeWatch("bsc");
+    f.start();
+    f.end(false); // no RPC answered
+    expect(f.bscFailed).toBe(true);
+    expect(failSource(f)).toBe("bsc");
+    f.start();
+    f.end(true);
+    expect(failSource(f)).toBe("bsc"); // a failed read in this attempt keeps it on BSC testnet
+    expect(failSource(null)).toBe("zama");
   });
   it("shortHandle keeps the start and the end", () => {
     expect(shortHandle(COLE_HANDLES.lastPayout)).toBe("0x94a4ed…610500");

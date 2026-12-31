@@ -14,7 +14,8 @@ const EXITFAIR = "0x5B5FcA6321234E7c206Da9Cf83d0FA8A41309Fe7";
 const COLE_LAST = "0x94a4ed301024c03b3b73edf78f8adf3b1bde7ee6a9ff00000000000000610500";
 const ACL_MSG = `User ${COLE} is not authorized to decrypt handle 0x8617cb1f681ebb867d0ba8d7a557c6bb31b7f28209ff00000000000000610500!\nVersion: @fhevm/sdk@0.13.9`;
 
-type Mode = "ok" | "hang" | "down" | "429" | "503" | "refuse";
+/** "acl-*": the BSC testnet access-list read fails / hangs; the others happen after it answered (the Zama relayer). */
+type Mode = "ok" | "hang" | "down" | "429" | "503" | "refuse" | "acl-hang" | "acl-down" | "acl-429";
 type DemoCfg = { cole?: Mode; drew?: Mode; slowMs?: number; timeoutMs?: number };
 
 /** Installs the Zama stand-in for the demo (after installMockWallet when both are used: it merges its hooks). */
@@ -38,10 +39,26 @@ async function installDemo(page: Page, cfg: DemoCfg = {}) {
       if (cfg.slowMs) hooks.demoSlowMs = cfg.slowMs;
       if (cfg.timeoutMs) hooks.demoTimeoutMs = cfg.timeoutMs;
       const fail = (name: string, message: string, extra: Record<string, unknown> = {}) => Object.assign(name === "TypeError" ? new TypeError(message) : Object.assign(new Error(message), { name }), extra);
-      hooks.demoDecrypt = async (handles: string[], permit: { signer: string; contracts: string[] }) => {
+      hooks.demoDecrypt = async (handles: string[], permit: { signer: string; contracts: string[] }, bsc: { start(): void; end(answered: boolean): void }) => {
         const who: Who = handles[0].toLowerCase() === COLE_LAST ? "cole" : "drew";
         state.calls.push({ who, signer: permit.signer, contracts: permit.contracts, handles });
         let mode = state.mode[who];
+        // 1. The ACL read on BSC testnet (like the SDK: before the relayer is asked).
+        bsc.start();
+        if (mode === "acl-hang") {
+          await new Promise<void>((r) => state.waiting.push(r));
+          mode = "ok";
+        }
+        if (mode === "acl-down") {
+          bsc.end(false);
+          throw fail("HttpRequestError", "HTTP request failed. Status: 503 URL: https://bsc-testnet.example/", { status: 503 });
+        }
+        if (mode === "acl-429") {
+          bsc.end(false);
+          throw fail("HttpRequestError", "HTTP request failed. Status: 429 Too Many Requests", { status: 429 });
+        }
+        bsc.end(true);
+        // 2. The Zama relayer.
         if (mode === "hang") {
           await new Promise<void>((r) => state.waiting.push(r));
           mode = "ok";
@@ -272,20 +289,25 @@ test.describe("phone 390x844", () => {
     await finish(page, s);
   });
 
-  test("Drew network error is not a refusal; Try again then shows the real refusal", async ({ page }) => {
-    const s = await setup(page, { drew: "down" });
+  test("Drew: BSC testnet (ACL read) failure says BSC testnet, not Zama, and is not a refusal; Try again then shows the real refusal", async ({ page }) => {
+    const s = await setup(page, { drew: "acl-down" });
     await gotoSection(page);
     await openCole(page);
     await page.getByTestId("payout-try-drew").click();
     const r = page.getByTestId("payout-drew-result");
     await expect(r).toHaveAttribute("data-result", "failed");
     await expect(r).toHaveAttribute("data-kind", "down");
-    await expect(r).toContainText("Zama could not be reached.");
+    await expect(r).toHaveAttribute("data-source", "bsc");
+    await expect(r).toContainText("BSC testnet didn't answer.");
     await expect(r).toContainText("This is not a refusal.");
+    await expect(r).not.toContainText("Zama");
     expect(await everShown(page)).not.toMatch(/Refused/);
-    await setMode(page, "drew", "429");
+    await setMode(page, "drew", "acl-429");
     await r.getByTestId("payout-drew-retry").click();
     await expect(r).toHaveAttribute("data-kind", "rate-limited");
+    await expect(r).toHaveAttribute("data-source", "bsc");
+    await expect(r).toContainText("BSC testnet is busy (rate-limited).");
+    await expect(r).not.toContainText("Zama");
     expect(await everShown(page)).not.toMatch(/Refused/);
     // Recorded refusal: labelled as recorded.
     await r.getByTestId("payout-drew-recorded").click();
@@ -295,6 +317,71 @@ test.describe("phone 390x844", () => {
     await r.getByTestId("payout-drew-retry").click();
     await expect(r).toHaveAttribute("data-result", "refused");
     await expect(r).toHaveAttribute("data-source", "live");
+    await finish(page, s);
+  });
+
+  test("Drew: a failure of the Zama relayer call itself keeps the Zama wording", async ({ page }) => {
+    const s = await setup(page, { drew: "down" });
+    await gotoSection(page);
+    await openCole(page);
+    await page.getByTestId("payout-try-drew").click();
+    const r = page.getByTestId("payout-drew-result");
+    await expect(r).toHaveAttribute("data-kind", "down");
+    await expect(r).toHaveAttribute("data-source", "zama");
+    await expect(r).toContainText("Zama could not be reached.");
+    await expect(r).not.toContainText("BSC testnet didn't answer");
+    await setMode(page, "drew", "429");
+    await r.getByTestId("payout-drew-retry").click();
+    await expect(r).toHaveAttribute("data-kind", "rate-limited");
+    await expect(r).toContainText("Zama is busy (rate-limited).");
+    expect(await everShown(page)).not.toMatch(/Refused/);
+    await finish(page, s);
+  });
+
+  test("Drew: 'Checking Cole's permission on BSC testnet…'; a slow / timed-out ACL read says BSC testnet", async ({ page }) => {
+    const s = await setup(page, { drew: "acl-hang", slowMs: 1200, timeoutMs: 4000 });
+    await gotoSection(page);
+    await openCole(page);
+    await page.getByTestId("payout-try-drew").click();
+    await expect(page.getByTestId("payout-drew-progress")).toContainText("Checking Cole's permission on BSC testnet…");
+    const slow = page.getByTestId("payout-drew-slow");
+    await expect(slow).toHaveAttribute("data-source", "bsc");
+    await expect(slow).toContainText("BSC testnet is slow right now.");
+    const r = page.getByTestId("payout-drew-result");
+    await expect(r).toHaveAttribute("data-kind", "timeout");
+    await expect(r).toHaveAttribute("data-source", "bsc");
+    await expect(r).toContainText("BSC testnet is too slow right now.");
+    await r.getByText("Technical details").click();
+    await expect(page.getByTestId("payout-drew-raw")).toContainText("No answer from BSC testnet (access list) in 4 s.");
+    const shown = await everShown(page);
+    expect(shown).not.toMatch(/Asking Zama with Cole/);
+    expect(shown).not.toMatch(/Zama is slow|Zama is too slow|Refused/);
+    await release(page);
+    await finish(page, s);
+  });
+
+  test("Cole: a failed / slow ACL read on BSC testnet says BSC testnet; a slow relayer still says Zama", async ({ page }) => {
+    const s = await setup(page, { cole: "acl-down", slowMs: 1200 });
+    await gotoSection(page);
+    await page.getByTestId("payout-open-cole").click();
+    const e = page.getByTestId("payout-cole-error");
+    await expect(e).toHaveAttribute("data-kind", "down");
+    await expect(e).toHaveAttribute("data-source", "bsc");
+    await expect(e).toContainText("BSC testnet didn't answer.");
+    await expect(e).toContainText("This is not a refusal.");
+    await setMode(page, "cole", "acl-hang");
+    await e.getByTestId("payout-cole-retry").click();
+    const slow = page.getByTestId("payout-cole-slow");
+    await expect(slow).toHaveAttribute("data-source", "bsc");
+    await expect(slow).toContainText("BSC testnet is slow right now.");
+    await setMode(page, "cole", "hang"); // the next try: ACL answers, the relayer hangs
+    await slow.getByTestId("payout-cole-retry").click();
+    await expect(slow).toHaveAttribute("data-source", "zama");
+    await expect(slow).toContainText("Zama is slow right now.");
+    await setMode(page, "cole", "ok");
+    await slow.getByTestId("payout-cole-retry").click();
+    await expect(cole(page)).toHaveAttribute("data-source", "live");
+    await release(page);
     await finish(page, s);
   });
 

@@ -17,8 +17,9 @@ export type E2EHooks = {
   /**
    * Stand-in for the wallet-free demo decryption (home page "Open a real payout", lib/demo-decrypt.ts). Gets the
    * handles and the loaded permit's signer / contracts; resolves decimal strings per handle, or throws like the SDK.
+   * `bsc` is told about each BSC testnet (ACL) read the stand-in pretends to make, like the real read client does.
    */
-  demoDecrypt?(handles: Hex[], permit: { signer: string; contracts: string[] }): Promise<Record<string, string>>;
+  demoDecrypt?(handles: Hex[], permit: { signer: string; contracts: string[] }, bsc: { start(): void; end(answered: boolean): void }): Promise<Record<string, string>>;
   /** Home page demo: "Zama is slow" shows after this (default 15 s); the attempt gives up after demoTimeoutMs (default 60 s). */
   demoSlowMs?: number;
   demoTimeoutMs?: number;

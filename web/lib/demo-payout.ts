@@ -3,7 +3,9 @@
 //
 // The one rule that matters here: "Refused" is said ONLY for a real access refusal (the on-chain ACL says Cole may not
 // decrypt the handle: the SDK's AclUserDecryptionError, or the relayer's not_allowed_on_host_acl). A network error, a
-// 5xx, a timeout or a 429 is never a refusal: it is "Zama is down / slow / rate-limited", with "Try again".
+// 5xx, a timeout or a 429 is never a refusal: it is "Zama / BSC testnet is down / slow / rate-limited", with "Try again".
+// Which one is named depends on the call that failed (DemoWatch): the SDK first reads the access list (ACL) on BSC
+// testnet, then asks the Zama relayer. A failed or slow ACL read says "BSC testnet"; only a relayer failure says "Zama".
 import type { Hex } from "viem";
 import { DEMO_PERMIT_EXPIRES_AT } from "./demo-round6";
 
@@ -70,9 +72,60 @@ export const permitEnded = (nowMs: number) => nowMs >= DEMO_PERMIT_EXPIRES_AT * 
 /** "0x94a4ed…610500": enough to recognise a handle, short enough for a 320px screen. */
 export const shortHandle = (h: Hex | string) => `${h.slice(0, 8)}…${h.slice(-6)}`;
 
+/** Where an attempt is (or was when it failed): reading the ACL on BSC testnet, or asking the Zama relayer. */
+export type DemoSource = "bsc" | "zama";
+
+/**
+ * Follows the BSC testnet reads of one attempt (reported by lib/demo-decrypt.ts around every read the SDK makes).
+ * `source` is "bsc" while a read runs and "zama" once the reads have answered (the SDK then asks the relayer);
+ * `bscFailed` is set when a read got no answer (all RPCs failed). A revert counts as an answer.
+ */
+export type DemoWatch = { source: DemoSource; bscFailed: boolean; start(): void; end(answered: boolean): void };
+
+export function makeWatch(initial: DemoSource, onSource?: (s: DemoSource) => void): DemoWatch {
+  let pending = 0;
+  const set = (s: DemoSource) => {
+    if (w.source === s) return;
+    w.source = s;
+    onSource?.(s);
+  };
+  const w: DemoWatch = {
+    source: initial,
+    bscFailed: false,
+    start() {
+      pending++;
+      set("bsc");
+    },
+    end(answered) {
+      pending = Math.max(0, pending - 1);
+      if (!answered) w.bscFailed = true;
+      else if (pending === 0) set("zama");
+    },
+  };
+  return w;
+}
+
+/** Which service a failure is about: BSC testnet if an ACL read failed (or was still running), else Zama. */
+export const failSource = (w: DemoWatch | null | undefined): DemoSource => (w && (w.bscFailed || w.source === "bsc") ? "bsc" : "zama");
+
+/** The "still waiting" banner title. */
+export const slowTitle = (source: DemoSource) => (source === "bsc" ? "BSC testnet is slow right now." : "Zama is slow right now.");
+
 /** Words for a failure (title + body). Never says "Refused" for anything but a refusal. */
-export function failText(kind: FailKind, who: "cole" | "drew"): { title: string; body: string } {
+export function failText(kind: FailKind, who: "cole" | "drew", source: DemoSource = "zama"): { title: string; body: string } {
   const what = who === "cole" ? "Cole's payout" : "Drew's payout";
+  if (source === "bsc" && kind !== "refused" && kind !== "expired") {
+    switch (kind) {
+      case "rate-limited":
+        return { title: "BSC testnet is busy (rate-limited).", body: `Too many requests to BSC testnet just now, so ${what} was not checked. This is not a refusal.` };
+      case "timeout":
+        return { title: "BSC testnet is too slow right now.", body: `The access list on BSC testnet gave no answer in time, so ${what} was not checked. This is not a refusal.` };
+      case "down":
+        return { title: "BSC testnet didn't answer.", body: `The access list on BSC testnet could not be read (network or RPC failure), so ${what} was not checked. This is not a refusal.` };
+      default:
+        return { title: "BSC testnet could not answer just now.", body: `Reading the access list on BSC testnet went wrong, so ${what} was not checked. This is not a refusal.` };
+    }
+  }
   switch (kind) {
     case "refused":
       return who === "drew"
