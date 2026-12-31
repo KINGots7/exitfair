@@ -19,7 +19,12 @@ import { chromium } from "playwright-core";
 
 const WEB_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.PORT ?? 3419);
-const BASE_URL = (process.env.BASE_URL ?? `http://localhost:${PORT}`).replace(/\/$/, "");
+// BASE_URL is opened exactly as given (a Vercel share URL keeps its ?_vercel_share=... token intact; Vercel then sets
+// its bypass cookie and redirects to "/"). Same-origin requests are recognised by ORIGIN.
+const BASE_URL = process.env.BASE_URL ?? `http://localhost:${PORT}/`;
+const ORIGIN = new URL(BASE_URL).origin;
+/** BASE_URL with any share / bypass token hidden, for the report and the console. */
+const SHOWN_URL = BASE_URL.replace(/([?&]_vercel_share=)[^&#]+/, "$1<redacted>");
 const CHROME = process.env.CHROME_PATH ?? "/usr/bin/google-chrome";
 const REPORT = process.env.REPORT ?? path.resolve(WEB_DIR, "../reports/part4-step1-live.json");
 const WAIT_MS = Number(process.env.WAIT_MS ?? 120_000);
@@ -42,7 +47,7 @@ async function ensureServer() {
   throw new Error("server did not start");
 }
 
-const result = { startedAt: new Date().toISOString(), baseUrl: BASE_URL, failures: [], timings: {}, checks: {}, cole: {}, drew: {}, requests: { beforeTap: [], cole: [], drew: [] } };
+const result = { startedAt: new Date().toISOString(), baseUrl: SHOWN_URL, failures: [], timings: {}, checks: {}, cole: {}, drew: {}, requests: { beforeTap: [], cole: [], drew: [] } };
 const fail = (m) => (result.failures.push(m), console.log("FAIL:", m));
 let phase = "beforeTap";
 let browser;
@@ -72,15 +77,15 @@ try {
   page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text().slice(0, 300)));
   page.on("request", (req) => {
     const url = req.url();
-    const local = url.startsWith(BASE_URL);
+    const local = url.startsWith(ORIGIN + "/");
     if (local && !url.endsWith("/demo/cole-permit.json")) return;
-    const entry = { t: Date.now(), method: req.method(), url: local ? url.slice(BASE_URL.length) : url };
+    const entry = { t: Date.now(), method: req.method(), url: local ? url.slice(ORIGIN.length) : url };
     result.requests[phase]?.push(entry);
     req.response().then((res) => res && (entry.status = res.status())).catch(() => {});
   });
 
   let t = Date.now();
-  await page.goto(BASE_URL + "/");
+  await page.goto(BASE_URL);
   await page.getByTestId("open-payout-top").waitFor({ timeout: 60_000 });
   result.timings.pageLoadMs = Date.now() - t;
   await page.waitForTimeout(3_000); // let the page go idle: nothing of Zama's may load before a tap
@@ -155,7 +160,7 @@ try {
     fs.writeFileSync(REPORT, text);
     console.log("report:", REPORT);
   }
-  console.log(`BASE_URL     ${BASE_URL}`);
+  console.log(`BASE_URL     ${SHOWN_URL}`);
   console.log(`page load    ${result.timings.pageLoadMs ?? "-"} ms`);
   console.log(`Cole         ${result.timings.coleMs ?? "-"} ms  ${result.cole.state ?? "-"} ${result.cole.values ? JSON.stringify(result.cole.values) : ""} ${result.cole.shown ?? ""}`);
   console.log(`Drew         ${result.timings.drewMs ?? "-"} ms  ${result.drew.result ?? "-"} (${result.drew.source ?? result.drew.kind ?? "-"}) ${result.drew.shown ?? ""}`);

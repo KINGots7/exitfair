@@ -368,6 +368,58 @@ test("installed wallet is never called, and Join decrypt with a connected wallet
   await finish(page, s);
 });
 
+/**
+ * Like a protected Vercel preview: /demo/cole-permit.json is served only to a request that carries the share / bypass
+ * cookie; without it the answer is a 302 to a cross-origin login (vercel.com/sso-api), which the browser can't follow
+ * (CORS). The app must fetch the permit with same-origin credentials, so the cookie goes with it.
+ */
+const WEBKIT_ROUTE_LIMIT = "Playwright WebKit can't fulfill a route with a 302 and doesn't show the Cookie header to routes, so it can't stand in for Vercel's protection; Chrome runs these";
+async function protectPermit(page: Page) {
+  const seen: { cookie: boolean }[] = [];
+  await page.route("**/demo/cole-permit.json", async (route) => {
+    const cookie = (await route.request().headerValue("cookie")) ?? "";
+    const ok = /(^|;\s*)_vercel_jwt=preview-share/.test(cookie);
+    seen.push({ cookie: ok });
+    if (ok) return route.fallback(); // the real file from the app server
+    return route.fulfill({ status: 302, headers: { location: "https://vercel.com/sso-api?url=permit" }, body: "" });
+  });
+  return seen;
+}
+
+test("protected preview: the permit request carries the share cookie, so Cole opens live", async ({ page, context, baseURL }) => {
+  test.skip(test.info().project.name === "webkit", WEBKIT_ROUTE_LIMIT);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.addCookies([{ name: "_vercel_jwt", value: "preview-share", url: baseURL! }]);
+  const s = await setup(page);
+  const seen = await protectPermit(page);
+  await gotoSection(page);
+  await openCole(page);
+  await expect(cole(page)).toHaveAttribute("data-source", "live");
+  await page.getByTestId("payout-try-drew").click();
+  await expect(page.getByTestId("payout-drew-result")).toHaveAttribute("data-result", "refused");
+  expect(seen).toEqual([{ cookie: true }]); // loaded once, with the cookie
+  await finish(page, s); // nothing went to the cross-origin login
+});
+
+test("protected preview without the share cookie: the permit can't load; said honestly, not a refusal, not live", async ({ page }) => {
+  test.skip(test.info().project.name === "webkit", WEBKIT_ROUTE_LIMIT);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const s = await setup(page);
+  const seen = await protectPermit(page);
+  await gotoSection(page);
+  await page.getByTestId("payout-open-cole").click();
+  const e = page.getByTestId("payout-cole-error");
+  await expect(e).toHaveAttribute("data-kind", "other");
+  await expect(e).toContainText("This is not a refusal.");
+  await e.getByText("Technical details").click();
+  await expect(page.getByTestId("payout-cole-raw")).toContainText("The demo permission file did not load");
+  expect(seen).toEqual([{ cookie: false }]);
+  expect(await calls(page)).toEqual([]); // Zama was never asked
+  expect(await everShown(page)).not.toMatch(/Decrypted live|Refused/);
+  // The only request that left the machine is the blocked login redirect (answered offline by MockChain).
+  expect(s.chain.external.every((u) => u.startsWith("https://vercel.com/sso-api"))).toBe(true);
+});
+
 test("no wallet installed: works the same (window.ethereum absent)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const s = await setup(page);

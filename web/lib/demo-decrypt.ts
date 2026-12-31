@@ -23,7 +23,9 @@ let filePromise: Promise<DemoPermitFile> | null = null;
 
 /** Fetches the shipped permit file (cached once it loaded) and checks its scope and dates at `nowMs`. */
 export async function loadDemoPermit(nowMs: number): Promise<DemoPermitFile> {
-  filePromise ??= fetch(DEMO_PERMIT_URL, { credentials: "omit" })
+  // Default (same-origin) credentials: on a protected Vercel preview the request must carry the share / bypass cookie,
+  // otherwise Vercel answers 302 to its cross-origin login and the fetch fails (CORS).
+  filePromise ??= fetch(DEMO_PERMIT_URL)
     .then(async (r) => {
       if (!r.ok) throw demoError("other", `The demo permission file did not load (HTTP ${r.status}).`);
       return (await r.json()) as DemoPermitFile;
